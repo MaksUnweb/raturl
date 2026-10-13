@@ -78,11 +78,11 @@ fn app(terminal: &mut DefaultTerminal, model: &mut MainModel, rx: &mut tokio::sy
                    break; 
                 }
     
-                if key.modifiers.contains(KeyModifiers::CONTROL) {
+                if key.modifiers.contains(KeyModifiers::ALT) {
                     match key.code {
-                        KeyCode::Char('h') => {model.tabs.current = 0; continue;}
-                        KeyCode::Char('r') => {model.tabs.current = 1; continue;}
-                        KeyCode::Char('n') => {model.tabs.current = 2; continue;}
+                        KeyCode::Char('1') => {model.tabs.current = 0; continue;} // Таб Help 
+                        KeyCode::Char('2') => {model.tabs.current = 1; continue;} // Таб Request
+                        KeyCode::Char('3') => {model.tabs.current = 2; continue;} // Таб Response
                         _ => {}
                     }
                 }

@@ -1,6 +1,6 @@
 // use color_eyre::owo_colors::Style;
 use crossterm::event::{KeyCode::{self, Modifier}, KeyEvent, KeyModifiers};
-use ratatui::{Frame, layout::Rect, style::{Color, Style}, widgets::{Block, Paragraph}};
+use ratatui::{Frame, layout::{Constraint, Layout, Rect}, style::{Color, Style}, widgets::{Block, Paragraph, Widget}};
 use tokio::runtime::Handle;
 use crate::{AppEvent, AppTasks, elements::tabs::TabContent};
 use crate::service;
@@ -46,31 +46,43 @@ impl InputModel {
 impl TabContent for RequestModel {
     fn render(&self, frame: &mut Frame, area: Rect) {
 
-        let input = &self.input;
-
-        // Формируем строку для отображения:
-        let before_cursor = &input.text[..input.cursor_pos];
-        let after_cursor = &input.text[input.cursor_pos..];
-
-       let display_text = format!("{}|{}", before_cursor, after_cursor);
-
-       let widget = Paragraph::new(display_text)
-        .block(Block::bordered()
-            .title("Enter URL...")
-            .style(Style::default().fg(Color::White))
+        let textarea = render_textarea(&self.input);
+        let textarea_layout = Layout::horizontal([
+            Constraint::Percentage(40),
+            Constraint::Percentage(20),
+            Constraint::Percentage(40),
+        ]).split(area);
         
-        ).style(Style::default());
+        frame.render_widget(textarea, textarea_layout[1]);
+       // frame.render_widget(textarea, area); 
         
-       // --  ТЕСТОВОЕ ОТОБРАЖЕНИЕ, ПОСЛЕ НУЖНО ПЕРЕДЕЛАТЬ! --
-       if !self.request.Result.is_empty(){
-        let result_widget = Paragraph::new(self.request.Result.clone());
-           frame.render_widget(result_widget, area);
-       }else{
-           frame.render_widget(widget, area);
-       }
+//         let input = &self.input;
+// 
+//         // Формируем строку для отображения:
+//         let before_cursor = &input.text[..input.cursor_pos];
+//         let after_cursor = &input.text[input.cursor_pos..];
+// 
+//        let display_text = format!("{}|{}", before_cursor, after_cursor);
+// 
+//        let widget = Paragraph::new(display_text)
+//         .block(Block::bordered()
+//             .title("Enter URL...")
+//             .style(Style::default().fg(Color::White))
+//         
+//         ).style(Style::default());
+//         
+//        // --  ТЕСТОВОЕ ОТОБРАЖЕНИЕ, ПОСЛЕ НУЖНО ПЕРЕДЕЛАТЬ! --
+//        if !self.request.Result.is_empty(){
+//         let result_widget = Paragraph::new(self.request.Result.clone());
+//            frame.render_widget(result_widget, area);
+//        }else{
+//            frame.render_widget(widget, area);
+//        }
        // frame.render_widget(widget, area);
     }
 
+
+    
     fn handle_input(&mut self, key: KeyEvent) {
         match key.code {
             // KeyCode::Char('I') if key.modifiers.contains(KeyModifiers::SHIFT) => {
@@ -152,6 +164,7 @@ impl TabContent for RequestModel {
                     let input = self.input.text.clone();
                     let tx_clone = self.tx.clone();
                     handle.spawn(async move {
+                        // -- ДЕЛАЕМ ЗАПРОС: --
                         if let Ok(result) = service::request::Request::make_request(input).await {
                            let _ = tx_clone.send(AppEvent::Result(AppTasks::UrlRequest, result));
                         }
@@ -168,10 +181,10 @@ impl TabContent for RequestModel {
     fn handle_event(&mut self, event: &crate::AppEvent) {
        match event {
            AppEvent::Result(AppTasks::UrlRequest, body) => {
-               self.request.Result = body.clone();
+               self.request.result = body.clone();
            }
            AppEvent::Error(AppTasks::UrlRequest, error) => {
-               self.request.Error = error.clone();
+               self.request.error = error.clone();
            }
            AppEvent::Loading(AppTasks::UrlRequest) => {
                // -- ЗДЕСЬ У МЕЯ ДОЛЖНА БЫТЬ ЛОГИКА ЗАГРУЗКИ --
@@ -179,4 +192,25 @@ impl TabContent for RequestModel {
            }
        }
     }
+}
+
+
+// Метод для рендера основного поля для ввода:
+fn render_textarea<'a>(input: &InputModel) -> Paragraph<'a> {
+    // let input = &self.input;
+
+    // Формируем строку для отображения:
+    let before_cursor = &input.text[..input.cursor_pos];
+    let after_cursor = &input.text[input.cursor_pos..];
+
+   let display_text = format!("{}|{}", before_cursor, after_cursor);
+
+   let widget = Paragraph::new(display_text)
+    .block(Block::bordered()
+        .title("Enter URL...")
+        .style(Style::default().fg(Color::White))
+    
+    ).style(Style::default());
+
+   return widget;
 }

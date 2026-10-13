@@ -1,6 +1,6 @@
 use crossterm::{event::KeyEvent};
 use ratatui::{Frame, layout::{Constraint, Layout, Rect}, style::Style, widgets::{Block, Borders, Paragraph, Row, Table}};
-use crate::{AppEvent, AppTasks, elements};
+use crate::{AppEvent, AppTasks, elements::{self, response_tab::ResponseModel}};
 
 // Модель с табами
 pub struct TabsModel<'a> {
@@ -16,11 +16,6 @@ pub struct Tab<'a> {
     pub id: u8,
 }
 
-
-// Модель для таба NoneName:
-pub struct NoneNameModel {
-    pub content: String,
-}
 
 // Трейт для табов:
 pub trait TabContent {
@@ -52,44 +47,19 @@ impl<'a> TabsModel<'a> {
         let request_model: Box<dyn TabContent + 'a>  = Box::new(request_model);
 
         // Создаём модель NoneName: 
-        let none_name_model = NoneNameModel::new();
-        let none_name_model: Box<dyn TabContent + 'a> = Box::new(none_name_model);
+        let response_model = ResponseModel::new();
+        let response_model: Box<dyn TabContent + 'a> = Box::new(response_model);
         
-        let tabs_models = vec![help_model, request_model, none_name_model];
+        let tabs_models = vec![help_model, request_model, response_model];
         
         return TabsModel { 
             tabs_models: tabs_models,
             tabs: vec![
                 Tab{name: "Help", id: 0},
                 Tab{name: "Request", id: 1},
-                Tab{name: "NoneName", id: 2},
+                Tab{name: "Response", id: 2},
             ], 
             current: 0}
     }
     
-}
-
-// -- Обработчики для табов --
-
-// Кастомные методы для модели NoneNameModel
-impl NoneNameModel {
-    fn new() -> Self {
-        let content = String::from("None Name content...");
-        return NoneNameModel { content: content }
-    }
-
-}
-
-// Методы из интерфейса для модели NoneNameModel:
-impl TabContent for NoneNameModel {
-    fn render(&self, frame: &mut Frame, area: Rect) {
-        let paragraph = Paragraph::new("None Name tab...");
-        frame.render_widget(paragraph, area);
-    }
-
-    fn handle_input(&mut self, key: KeyEvent) {
-       return 
-    }
-
-    fn handle_event(&mut self, _event: &AppEvent) {}
 }
