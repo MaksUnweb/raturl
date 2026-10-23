@@ -4,7 +4,7 @@ use std::time::Duration;
 use crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers};
 use ratatui::{DefaultTerminal, Frame, layout::{Constraint, Layout}, style::Style, symbols, widgets::{Block, Paragraph, Tabs}};
 
-use crate::elements::tabs::TabsModel;
+use crate::elements::{response_tab::Response, tabs::TabsModel};
 mod elements;
 mod service;
 
@@ -21,8 +21,8 @@ pub enum AppTasks {
 
 // Перечисление как тип для канала mpsc:
 pub enum AppEvent {
-   Result(AppTasks, String),
-   Error(AppTasks, String),
+   Result(AppTasks, Response),
+   Error(AppTasks, Response),
    Loading(AppTasks),
 }
 

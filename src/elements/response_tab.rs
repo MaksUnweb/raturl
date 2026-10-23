@@ -1,54 +1,133 @@
 use crossterm::event::KeyEvent;
-use ratatui::{Frame, layout::Rect, widgets::Paragraph};
+use ratatui::{Frame, layout::{Constraint, Layout, Rect}, widgets::Paragraph};
 
-use crate::{AppEvent, elements::tabs::TabContent};
+use crate::{AppEvent::{self, Loading}, AppTasks, elements::tabs::TabContent};
 
 
 
 // Модель таба для отображения ответа после запроса
 pub struct ResponseModel {
-    pub value: Option<Response>,
+    pub result: Option<Response>,
+    pub error: Option<Response>,
+    pub loading: bool
 }
 
-// Перечисление для типизации полей ответа
+// Структура для типизации полей ответа
 // Должен содержать следующие поля:
 // 1) Метаданные ответа (status codes, time/durations, size)
 // 2) Тело ответа (вообще планируется JSON, но на текущем этапе разработки это только загадка)
 // 3) Заголовки и Cookie 
 // 4) Поля исходного запроса (Метод, URL, headers & body)
-pub enum Response {
-   Metadata(Metadata),
-   Body(String), 
-   Headers(String),
-   Request
+#[derive(Clone)]
+pub struct  Response {
+   pub Metadata: Metadata,
+   pub body: String, 
+   pub headers: String,
 }
 
-
+#[derive(Clone)]
 pub struct Metadata {
-    pub code: u8,
+    pub code: u16,
     pub duration: std::time::Duration, 
     pub size: u8,
 }
 
 
 
-
 impl TabContent for ResponseModel {
     fn render(&self, frame: &mut Frame, area: Rect) {
-        let paragraph = Paragraph::new("Response tab...");
-        frame.render_widget(paragraph, area);
+        // Здесь в зависимости от типа контента будут запускаться функции для отображения:
+        // Сначала проверяе состояние загрузки: 
+        if self.loading {
+           render_loading(frame, area); 
+        }else if let Some(result) = &self.result {
+            render_with_data(result.clone(), frame, area);
+        }else if let Some(error) = &self.error {
+            render_with_error(error.clone(), frame, area);
+        }else{
+            // Создаём layout для общего отображения:
+            let tab_lauout = Layout::horizontal([
+                Constraint::Percentage(5),
+                Constraint::Percentage(90),
+                Constraint::Percentage(5),
+            ]);
+            
+            let paragraph = Paragraph::new("Enter your request on \"Request\" page");
+            
+            frame.render_widget(paragraph, area);
+        }
     }
 
     fn handle_input(&mut self, key: KeyEvent) {
        return 
     }
 
-    fn handle_event(&mut self, _event: &AppEvent) {}
+    fn handle_event(&mut self, event: &AppEvent) {
+        self.error = None; 
+        self.result = None; 
+        // self.loading = false;
+        match event {
+            AppEvent::Result(AppTasks::UrlRequest, response) => {
+                self.result= Some(response.clone());
+                    if self.loading {
+                        self.loading = false
+                    }
+            }
+            AppEvent::Error(AppTasks::UrlRequest, response) => {
+                self.error = Some(response.clone());
+                    if self.loading {
+                        self.loading = false
+                    }
+            }
+            AppEvent::Loading(AppTasks::UrlRequest) => {
+                self.loading = true
+            }
+        }
+    }
 }
 
 
 impl ResponseModel {
     pub fn new() -> Self {
-        return ResponseModel { value: None }
+        return ResponseModel { result: None, error: None ,loading: false }
     }
+}
+
+// Функция отрисовки экрана загрузки:
+fn render_loading(frame: &mut Frame, area: Rect) {
+    
+    let tab_lauout = Layout::horizontal([
+        Constraint::Percentage(5),
+        Constraint::Percentage(90),
+        Constraint::Percentage(5),
+    ]).split(area);
+
+    let loading_paragraph = Paragraph::new("Loading...");
+    frame.render_widget(loading_paragraph, tab_lauout[1]);
+    
+}
+
+// Функция отрисовки экрана, если есть какой-то результат:
+fn render_with_data(result: Response, frame: &mut Frame, area: Rect) {
+
+    let tab_lauout = Layout::horizontal([
+        Constraint::Percentage(5),
+        Constraint::Percentage(90),
+        Constraint::Percentage(5),
+    ]).split(area);
+
+    let body = Paragraph::new(result.body);
+    frame.render_widget(body, tab_lauout[1]);
+    
+}
+
+fn render_with_error(error: Response, frame: &mut Frame, area: Rect) {
+    let tab_lauout = Layout::horizontal([
+        Constraint::Percentage(5),
+        Constraint::Percentage(90),
+        Constraint::Percentage(5),
+    ]).split(area);
+
+    let body = Paragraph::new("Erorr make request!");
+    frame.render_widget(body, tab_lauout[1]);
 }
