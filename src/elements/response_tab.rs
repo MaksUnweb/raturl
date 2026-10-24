@@ -1,4 +1,4 @@
-use crossterm::event::KeyEvent;
+use crossterm::event::{KeyCode, KeyEvent};
 use ratatui::{Frame, layout::{Constraint, Layout, Rect}, widgets::Paragraph};
 
 use crate::{AppEvent::{self, Loading}, AppTasks, elements::tabs::TabContent};
@@ -9,7 +9,8 @@ use crate::{AppEvent::{self, Loading}, AppTasks, elements::tabs::TabContent};
 pub struct ResponseModel {
     pub result: Option<Response>,
     pub error: Option<Response>,
-    pub loading: bool
+    pub loading: bool,
+    pub current_pos: u16,
 }
 
 // Структура для типизации полей ответа
@@ -29,7 +30,7 @@ pub struct  Response {
 pub struct Metadata {
     pub code: u16,
     pub duration: std::time::Duration, 
-    pub size: u8,
+    pub size: usize,
 }
 
 
@@ -41,7 +42,7 @@ impl TabContent for ResponseModel {
         if self.loading {
            render_loading(frame, area); 
         }else if let Some(result) = &self.result {
-            render_with_data(result.clone(), frame, area);
+            render_with_data(result.clone(), self.current_pos, frame, area);
         }else if let Some(error) = &self.error {
             render_with_error(error.clone(), frame, area);
         }else{
@@ -59,13 +60,24 @@ impl TabContent for ResponseModel {
     }
 
     fn handle_input(&mut self, key: KeyEvent) {
-       return 
+        match key.code {
+            KeyCode::Down => {
+                self.current_pos = self.current_pos + 1;
+            }
+            KeyCode::Up => {
+                if self.current_pos > 0 {
+                    self.current_pos = self.current_pos - 1;
+                }else{
+                    self.current_pos = 0;
+                }
+            }
+            _ => {}
+        }
     }
 
     fn handle_event(&mut self, event: &AppEvent) {
         self.error = None; 
         self.result = None; 
-        // self.loading = false;
         match event {
             AppEvent::Result(AppTasks::UrlRequest, response) => {
                 self.result= Some(response.clone());
@@ -89,7 +101,7 @@ impl TabContent for ResponseModel {
 
 impl ResponseModel {
     pub fn new() -> Self {
-        return ResponseModel { result: None, error: None ,loading: false }
+        return ResponseModel { result: None, error: None ,loading: false, current_pos: 0 }
     }
 }
 
@@ -108,17 +120,32 @@ fn render_loading(frame: &mut Frame, area: Rect) {
 }
 
 // Функция отрисовки экрана, если есть какой-то результат:
-fn render_with_data(result: Response, frame: &mut Frame, area: Rect) {
-
+fn render_with_data(result: Response, scroll: u16, frame: &mut Frame, area: Rect) {
+    // Лэйаут для всего таба целиком:
     let tab_lauout = Layout::horizontal([
         Constraint::Percentage(5),
         Constraint::Percentage(90),
         Constraint::Percentage(5),
     ]).split(area);
 
-    let body = Paragraph::new(result.body);
-    frame.render_widget(body, tab_lauout[1]);
-    
+    // Лэйаут для самого контента:
+    let content_layout = Layout::vertical([
+        Constraint::Fill(1), // Для метаданных
+        Constraint::Fill(2), // Для заголовков
+        Constraint::Fill(4), // Для тела запроса
+        Constraint::Fill(1),
+    ]).spacing(1).split(tab_lauout[1]);
+
+   // Сами элементы:
+   
+   let metadata_str = format!("Code: {} | Duration: {}ms | Size: {}", result.Metadata.code, result.Metadata.duration.as_millis(), result.Metadata.size);
+   
+   let metadata_el = Paragraph::new(metadata_str);
+   let headers_el = Paragraph::new(format!("Headers: {}", result.headers));
+    let body = Paragraph::new(result.body).scroll((scroll, 0));
+    frame.render_widget(metadata_el, content_layout[0]);
+    frame.render_widget(headers_el, content_layout[1]);
+    frame.render_widget(body, content_layout[2]);
 }
 
 fn render_with_error(error: Response, frame: &mut Frame, area: Rect) {
