@@ -3,9 +3,10 @@ use crate::elements::response_tab::{Metadata, Response};
 use crate::service;
 use crate::{AppEvent, AppTasks, elements::tabs::TabContent};
 use crossterm::event::{
-    KeyCode::{self, Modifier},
+    KeyCode::{self},
     KeyEvent, KeyModifiers,
 };
+use ratatui::style::Modifier;
 use ratatui::{
     Frame,
     layout::{Constraint, Layout, Rect},
@@ -14,11 +15,19 @@ use ratatui::{
 };
 use tokio::runtime::Handle;
 
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum TabFocus {
+    MethodSelector, 
+    URLInput,
+}
+
+
 // Модель для таба Request:
 pub struct RequestModel {
-    pub content: String,
+    pub method: Methods,
+    pub focus: TabFocus,
     pub input: InputModel,
-    // pub request: service::request::Request, // Модель для работы с запросами
     pub tx: tokio::sync::mpsc::UnboundedSender<AppEvent>,
 }
 
@@ -29,12 +38,21 @@ pub struct InputModel {
     pub entered: bool,     // Поле для состояния вводимости
 }
 
+// Перечисление с доступными методами:
+pub enum Methods {
+   GET, 
+   POST, 
+   DELETE,
+   UPDATE,
+}
+
+
 // Кастомные методы для модели RequestModel:
 impl RequestModel {
     pub fn new(tx: tokio::sync::mpsc::UnboundedSender<AppEvent>) -> Self {
-        let content = String::from("Request content...");
         return Self {
-            content: content,
+            method: Methods::GET,
+            focus: TabFocus::MethodSelector,
             input: InputModel::new(),
             tx: tx,
         };
@@ -54,52 +72,42 @@ impl InputModel {
 // Методы из интерфейса для модели RequestModel:
 impl TabContent for RequestModel {
     fn render(&self, frame: &mut Frame, area: Rect) {
-        let textarea = render_textarea(&self.input);
+        // Функция для отображения фокуса:
+        let get_style = |target: TabFocus| -> Style {
+            if self.focus == target {
+                Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
+            }else {
+               Style::default().fg(Color::DarkGray) 
+            }
+        };
+
+        // Панель выбора метода:
+        let methods = render_method(get_style(self.focus));
+        let textarea = render_textarea(&self.input, get_style(self.focus));
+        // Лэйаут для таба:
+        let tab_layout = Layout::vertical([
+            Constraint::Fill(3),
+            Constraint::Fill(4),
+            Constraint::Fill(3),
+        ]).split(area);
+        
+        // Лэйаут для текстарии ввода URL:
         let textarea_layout = Layout::horizontal([
             Constraint::Percentage(40),
             Constraint::Percentage(20),
             Constraint::Percentage(40),
         ])
-        .split(area);
+        .split(tab_layout[1]);
 
+        frame.render_widget(methods, textarea_layout[0]);
         frame.render_widget(textarea, textarea_layout[1]);
-        // frame.render_widget(textarea, area);
-
-        //         let input = &self.input;
-        //
-        //         // Формируем строку для отображения:
-        //         let before_cursor = &input.text[..input.cursor_pos];
-        //         let after_cursor = &input.text[input.cursor_pos..];
-        //
-        //        let display_text = format!("{}|{}", before_cursor, after_cursor);
-        //
-        //        let widget = Paragraph::new(display_text)
-        //         .block(Block::bordered()
-        //             .title("Enter URL...")
-        //             .style(Style::default().fg(Color::White))
-        //
-        //         ).style(Style::default());
-        //
-        //        // --  ТЕСТОВОЕ ОТОБРАЖЕНИЕ, ПОСЛЕ НУЖНО ПЕРЕДЕЛАТЬ! --
-        //        if !self.request.Result.is_empty(){
-        //         let result_widget = Paragraph::new(self.request.Result.clone());
-        //            frame.render_widget(result_widget, area);
-        //        }else{
-        //            frame.render_widget(widget, area);
-        //        }
-        // frame.render_widget(widget, area);
     }
 
     fn handle_input(&mut self, key: KeyEvent) {
         match key.code {
-            // KeyCode::Char('I') if key.modifiers.contains(KeyModifiers::SHIFT) => {
-            //     if !self.input.entered {
-            //         self.input.entered = true;
-            //     }else{
-            //         self.input.entered = false;
-            //     }
-            //    return
-            // },
+            KeyCode::Tab => {
+                self.focus = self.focus.next();
+            }
             KeyCode::Char('I') => {
                 if !self.input.entered {
                     self.input.entered = true;
@@ -196,8 +204,7 @@ impl TabContent for RequestModel {
 }
 
 // Метод для рендера основного поля для ввода:
-fn render_textarea<'a>(input: &InputModel) -> Paragraph<'a> {
-    // let input = &self.input;
+fn render_textarea<'a>(input: &InputModel, style: Style) -> Paragraph<'a> {
 
     // Формируем строку для отображения:
     let before_cursor = &input.text[..input.cursor_pos];
@@ -209,9 +216,47 @@ fn render_textarea<'a>(input: &InputModel) -> Paragraph<'a> {
         .block(
             Block::bordered()
                 .title("Enter URL...")
-                .style(Style::default().fg(Color::White)),
+                .style(style),
         )
         .style(Style::default());
 
     return widget;
+}
+
+
+fn render_method<'a>(style: Style) -> Paragraph<'a> {
+    let widget = Paragraph::new("Methods changer...")
+        .block(Block::bordered().title("Select need method:").style(style));
+
+    return widget
+    
+}
+
+impl TabFocus {
+    pub fn next(self) -> Self {
+        match self {
+            Self::MethodSelector => Self::URLInput,
+            Self::URLInput => Self::MethodSelector, 
+        }
+    }
+}
+
+impl Methods {
+    pub fn as_str(&self) -> String{
+        match self {
+            Self::GET => "GET".to_string(),
+            Self::POST => "POST".to_string(),
+            Self::DELETE => "DELETE".to_string(), 
+            Self::UPDATE => "UPDATE".to_string(),
+        }
+    }
+
+    pub fn next(self) -> Self{ 
+        match self {
+            Self::GET => Self::POST, 
+            Self::POST => Self::DELETE, 
+            Self::DELETE => Self::UPDATE, 
+            Self::UPDATE => Self::GET
+        }
+    }
 }
