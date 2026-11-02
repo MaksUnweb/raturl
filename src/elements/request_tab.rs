@@ -13,6 +13,7 @@ use ratatui::{
     style::{Color, Style},
     widgets::{Block, Paragraph, Widget},
 };
+use ratatui_textarea::TextArea;
 use tokio::runtime::Handle;
 
 
@@ -20,6 +21,8 @@ use tokio::runtime::Handle;
 pub enum TabFocus {
     MethodSelector, 
     URLInput,
+    HeadersInput,
+    BodyInput,
 }
 
 
@@ -27,16 +30,18 @@ pub enum TabFocus {
 pub struct RequestModel {
     pub method: Methods,
     pub focus: TabFocus,
-    pub input: InputModel,
+    pub url_input: InputModel,
+    pub headers_input: InputModel,
+    pub body_input: InputModel,
     pub tx: tokio::sync::mpsc::UnboundedSender<AppEvent>,
 }
 
 // Модель для поля ввода:
 pub struct InputModel {
-    pub text: String,      // Текст из поля
-    pub cursor_pos: usize, // Позиция курсора
+    textarea: TextArea<'static>,
     pub entered: bool,     // Поле для состояния вводимости
 }
+
 
 // Перечисление с доступными методами:
 #[derive(Clone, Copy, PartialEq)]
@@ -44,7 +49,7 @@ pub enum Methods {
    GET, 
    POST, 
    DELETE,
-   UPDATE,
+   PUT,
 }
 
 
@@ -54,7 +59,9 @@ impl RequestModel {
         return Self {
             method: Methods::GET,
             focus: TabFocus::MethodSelector,
-            input: InputModel::new(),
+            url_input: InputModel::new(),
+            headers_input: InputModel::new(),
+            body_input: InputModel::new(),
             tx: tx,
         };
     }
@@ -62,9 +69,11 @@ impl RequestModel {
 
 impl InputModel {
     pub fn new() -> Self {
+        let mut textarea = TextArea::default();
+        textarea.set_placeholder_text("Enter data...");
+        
         Self {
-            text: String::new(),
-            cursor_pos: 0,
+            textarea: textarea,
             entered: false,
         }
     }
@@ -83,7 +92,6 @@ impl TabContent for RequestModel {
         };
 
 
-        let textarea = render_textarea(&self.input, get_style);
         // Лэйаут для таба:
         let tab_layout = Layout::vertical([
             Constraint::Fill(1),
@@ -91,18 +99,27 @@ impl TabContent for RequestModel {
             Constraint::Fill(3),
         ]).split(area);
         
-        // Лэйаут для текстарии ввода URL:
-        let textarea_layout = Layout::vertical([
-            Constraint::Percentage(10),
+        // Лэйаут для всех полей ввода:
+        let textareas_layout = Layout::vertical([
             Constraint::Percentage(20),
-            Constraint::Percentage(40),
-        ])
-        .split(tab_layout[1]);
+            Constraint::Percentage(80),
+        ]).split(tab_layout[1]);
 
+        // Лэйаут для полей ввода вертикальныйх:
+        let vertical_layouts = Layout::horizontal([
+            Constraint::Fill(1),
+            Constraint::Fill(1),
+        ]).split(textareas_layout[1]);
+        
+        // Лэйаут для поля ввода URL:
+        let textarea_url_layout = Layout::horizontal([Constraint::Fill(1)]).split(textareas_layout[0]);
+        
         
         // Панель выбора метода:
         let _ = render_method(frame, tab_layout[0], get_style, self.method);
-        frame.render_widget(textarea, textarea_layout[1]);
+        let _ = render_url_textarea(frame, textarea_url_layout[0],&self.url_input, get_style);
+        let _ = render_headers_textarea(frame, vertical_layouts[0],&self.headers_input, get_style);
+        let _ = render_body_textarea(frame, vertical_layouts[1],&self.body_input, get_style);
     }
 
 
@@ -128,46 +145,16 @@ impl TabContent for RequestModel {
             _ if self.focus == TabFocus::URLInput => {
                 match key.code {
                     KeyCode::Char('I') => {
-                        self.input.entered = !self.input.entered;
+                        self.url_input.entered = !self.url_input.entered;
                     }
-                    KeyCode::Char(c) => {
-                        if !self.input.entered {
-                            return;
-                        }
-                        self.input.text.insert(self.input.cursor_pos, c);
-                        self.input.cursor_pos += 1;
-                    }
-                    KeyCode::Backspace => {
-                        if !self.input.entered {
-                            return;
-                        }
-                        if self.input.cursor_pos > 0 {
-                            self.input.cursor_pos -= 1;
-                            self.input.text.remove(self.input.cursor_pos);
-                        }
-                    }
-                    KeyCode::Left => {
-                        if !self.input.entered {
-                            return;
-                        }
-                        if self.input.cursor_pos > 0 {
-                            self.input.cursor_pos -= 1;
-                        }
-                    }
-                    KeyCode::Right => {
-                        if !self.input.entered {
-                            return;
-                        }
-                        if self.input.cursor_pos < self.input.text.len() {
-                            self.input.cursor_pos += 1;
-                        }
-                    }
-                    KeyCode::Enter => {
-                        if !self.input.entered {
+
+                    
+                    KeyCode::Char('s') if key.modifiers.contains(KeyModifiers::CONTROL)=> {
+                        if !self.url_input.entered {
                             return;
                         }
                         let handle = Handle::current();
-                        let input = self.input.text.clone();
+                        let input = self.url_input.textarea.lines()[0].clone();
                         let tx_clone = self.tx.clone();
                         handle.spawn(async move {
                             let _ = tx_clone.send(AppEvent::Loading(AppTasks::UrlRequest));
@@ -186,143 +173,54 @@ impl TabContent for RequestModel {
                                 let _ = tx_clone.send(AppEvent::Error(AppTasks::UrlRequest, response));
                             }
                         });
-                        self.input.text.clear();
-                        self.input.cursor_pos = 0;
+                    }
+                    _ if self.url_input.entered => {
+                        self.url_input.textarea.input(key);
                     }
                     _ => {}
                 }
             }
+            
+            _ if self.focus == TabFocus::HeadersInput => {
+                match key.code {
+                    KeyCode::Char('I') => {
+                        self.url_input.entered = !self.url_input.entered;
+                    }
+                    
+                    KeyCode::Char('s') if key.modifiers.contains(KeyModifiers::CONTROL)=> { 
+                        
+                    }
+                    
+                    _ if self.url_input.entered => {
+                        self.url_input.textarea.input(key);
+                    }
+                    _ => {}
+                }
+            }
+
+            _ if self.focus == TabFocus::BodyInput => {
+                match key.code {
+                    KeyCode::Char('I') => {
+                        self.url_input.entered = !self.url_input.entered;
+                    }
+                    
+                    KeyCode::Char('s') if key.modifiers.contains(KeyModifiers::CONTROL)=> { 
+                        
+                    }
+                    
+                    _ if self.url_input.entered => {
+                        self.url_input.textarea.input(key);
+                    }
+                    _ => {}
+                }
+            }
+            
             _ => {}
         }
     }
     
-//     fn handle_input(&mut self, key: KeyEvent) {
-//         match key.code {
-//             // Переключение фокуса между элементами:
-//             KeyCode::Tab => {
-//                 self.focus = self.focus.next();
-//             }
-//             // Добавляем переключение методов в панели методов:
-//             
-//             KeyCode::Char('I') => {
-//                 if !self.input.entered {
-//                     self.input.entered = true;
-//                 } else {
-//                     self.input.entered = false;
-//                 }
-//                 return;
-//             }
-//             KeyCode::Char(c) => {
-//                 if !self.input.entered {
-//                     return;
-//                 }
-//                 self.input.text.insert(self.input.cursor_pos, c);
-//                 // Сдвигаем курсор вправо на 1
-//                 self.input.cursor_pos += 1;
-//             }
-//             KeyCode::Backspace => {
-//                 if !self.input.entered {
-//                     return;
-//                 }
-// 
-//                 // Удаляем только если есть куда удалять (курсор > 0)
-//                 if self.input.cursor_pos > 0 {
-//                     self.input.cursor_pos -= 1;
-//                     self.input.text.remove(self.input.cursor_pos);
-//                 }
-//             }
-//             KeyCode::Left => {
-//                 if !self.input.entered {
-//                     return;
-//                 }
-// 
-//                 if self.input.cursor_pos > 0 {
-//                     self.input.cursor_pos -= 1;
-//                 }
-//             }
-//             KeyCode::Right => {
-//                 if !self.input.entered {
-//                     return;
-//                 }
-// 
-//                 if self.input.cursor_pos < self.input.text.len() {
-//                     self.input.cursor_pos += 1;
-//                 }
-//             }
-// 
-//             // Отправка запроса по введённому URL
-//             KeyCode::Enter => {
-//                 if !self.input.entered {
-//                     return;
-//                 }
-// 
-//                 // Вот где-то здесь должен быть вызов метода для отправки запроса
-//                 // На данный момент запрос должен быть максимально банальный, буквально обычный GET
-//                 // так как сделать выбор типа запроса, заголовки и тело - это уже другая
-//                 // более сложная инжинерная задача. Возможно я ещё 100 раз пожалею, что вообще
-//                 // начал писать этот код, так как мне придётся многое переписывать, чтобы добавить новые возможности
-// 
-//                 // Создаю канал для получения данных из асинхрона:
-// 
-//                 // Создаю отдельную задачу для запроса:
-//                 let handle = Handle::current();
-//                 let input = self.input.text.clone();
-//                 let tx_clone = self.tx.clone();
-//                 handle.spawn(async move {
-//                     // Ставим состояние загрузки:
-//                     let _ = tx_clone.send(AppEvent::Loading(AppTasks::UrlRequest));
-//                     // -- ДЕЛАЕМ ЗАПРОС: --
-//                     if let Ok(result) = service::request::Request::make_request(input).await {
-//                         let _ = tx_clone.send(AppEvent::Result(AppTasks::UrlRequest, result));
-//                     }else{
-//                         let response = Response {
-//                            Metadata: Metadata{
-//                                code: 500, 
-//                                duration: std::time::Duration::from_secs(1),
-//                                size: 0,
-//                                },
-//                             body: String::from("Error make request"),
-//                             headers: String::from("Error make request"),
-//                         };
-//                         let _ = tx_clone.send(AppEvent::Error(AppTasks::UrlRequest, response));
-//                     }
-//                 });
-// 
-//                 self.input.text.clear();
-//                 self.input.cursor_pos = 0;
-//                 return;
-//             }
-//             _ =>  match self.focus {
-//                 TabFocus::MethodSelector => match key.code {
-//                     KeyCode::Char('m') | KeyCode::Char(' ') => self.method = self.method.next(),
-//                     _ => {}
-//                 },
-//                 TabFocus::URLInput => {}
-//             }
-//         }
-//     }
 
     fn handle_event(&mut self, event: &crate::AppEvent) {}
-}
-
-// Метод для рендера основного поля для ввода:
-fn render_textarea<'a>(input: &InputModel, get_style: impl Fn(TabFocus) -> Style) -> Paragraph<'a> {
-
-    // Формируем строку для отображения:
-    let before_cursor = &input.text[..input.cursor_pos];
-    let after_cursor = &input.text[input.cursor_pos..];
-
-    let display_text = format!("{}|{}", before_cursor, after_cursor);
-
-    let widget = Paragraph::new(display_text)
-        .block(
-            Block::bordered()
-                .title("Enter URL...")
-                .style(get_style(TabFocus::URLInput)),
-        )
-        .style(Style::default());
-
-    return widget;
 }
 
 
@@ -357,8 +255,8 @@ fn render_method<'a>(frame: &mut Frame,layout: Rect, get_style: impl Fn(TabFocus
     let post_method = Paragraph::new(Methods::as_str(&Methods::POST))
         .style(method_focus(Methods::POST));
         
-    let update_method = Paragraph::new(Methods::as_str(&Methods::UPDATE))
-        .style(method_focus(Methods::UPDATE));
+    let update_method = Paragraph::new(Methods::as_str(&Methods::PUT))
+        .style(method_focus(Methods::PUT));
     let delete_method = Paragraph::new(Methods::as_str(&Methods::DELETE))
         .style(method_focus(Methods::DELETE));
     
@@ -369,11 +267,56 @@ fn render_method<'a>(frame: &mut Frame,layout: Rect, get_style: impl Fn(TabFocus
     
 }
 
+
+
+// Метод для рендера основного поля для ввода:
+fn render_url_textarea<'a>(frame: &mut Frame, layout: Rect ,input: &InputModel, get_style: impl Fn(TabFocus) -> Style) {
+
+    let mut textarea = input.textarea.clone();
+    textarea.set_block(
+        Block::bordered()
+            .title("Enter URL:")
+        .style(get_style(TabFocus::URLInput)));
+    
+    frame.render_widget(&textarea, layout);
+
+}
+
+
+fn render_headers_textarea<'a>(frame: &mut Frame, layout: Rect ,input: &InputModel, get_style: impl Fn(TabFocus) -> Style) {
+
+    let mut textarea = input.textarea.clone();
+    textarea.set_block(
+        Block::bordered()
+            .title("Enter headers:")
+        .style(get_style(TabFocus::HeadersInput)));
+    
+    frame.render_widget(&textarea, layout);
+
+}
+
+
+fn render_body_textarea<'a>(frame: &mut Frame, layout: Rect ,input: &InputModel, get_style: impl Fn(TabFocus) -> Style) {
+
+    let mut textarea = input.textarea.clone();
+    textarea.set_block(
+        Block::bordered()
+            .title("Enter body:")
+        .style(get_style(TabFocus::BodyInput)));
+    
+    frame.render_widget(&textarea, layout);
+
+}
+
+
+
 impl TabFocus {
     pub fn next(self) -> Self {
         match self {
             Self::MethodSelector => Self::URLInput,
-            Self::URLInput => Self::MethodSelector, 
+            Self::URLInput => Self::HeadersInput, 
+            Self::HeadersInput => Self::BodyInput,
+            Self::BodyInput => Self::MethodSelector,
         }
     }
 }
@@ -384,7 +327,7 @@ impl Methods {
             Self::GET => "GET".to_string(),
             Self::POST => "POST".to_string(),
             Self::DELETE => "DELETE".to_string(), 
-            Self::UPDATE => "UPDATE".to_string(),
+            Self::PUT => "PUT".to_string(),
         }
     }
 
@@ -392,8 +335,8 @@ impl Methods {
         match self {
             Self::GET => Self::POST, 
             Self::POST => Self::DELETE, 
-            Self::DELETE => Self::UPDATE, 
-            Self::UPDATE => Self::GET
+            Self::DELETE => Self::PUT, 
+            Self::PUT => Self::GET
         }
     }
 }

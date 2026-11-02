@@ -37,5 +37,10 @@ impl Request {
         
         Ok(response)
     }
-}
 
+
+    pub fn get_request(url: String){
+        
+    }
+
+}
