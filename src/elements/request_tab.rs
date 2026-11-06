@@ -1,6 +1,7 @@
 
 use crate::elements::response_tab::{Metadata, Response};
 use crate::service;
+use crate::service::request::Request;
 use crate::{AppEvent, AppTasks, elements::tabs::TabContent};
 use crossterm::event::{
     KeyCode::{self},
@@ -14,6 +15,7 @@ use ratatui::{
     widgets::{Block, Paragraph, Widget},
 };
 use ratatui_textarea::TextArea;
+use reqwest::Client;
 use tokio::runtime::Handle;
 
 
@@ -34,6 +36,7 @@ pub struct RequestModel {
     pub headers_input: InputModel,
     pub body_input: InputModel,
     pub tx: tokio::sync::mpsc::UnboundedSender<AppEvent>,
+    pub client: Client,
 }
 
 // Модель для поля ввода:
@@ -63,6 +66,7 @@ impl RequestModel {
             headers_input: InputModel::new(),
             body_input: InputModel::new(),
             tx: tx,
+            client:Client::new(),
         };
     }
 }
@@ -76,6 +80,10 @@ impl InputModel {
             textarea: textarea,
             entered: false,
         }
+    }
+
+    pub fn get_text(&self) -> String {
+       self.textarea.lines().join("\n")
     }
 }
 
@@ -154,11 +162,42 @@ impl TabContent for RequestModel {
                             return;
                         }
                         let handle = Handle::current();
-                        let input = self.url_input.textarea.lines()[0].clone();
                         let tx_clone = self.tx.clone();
+
+                        // Получаем данные:
+                        let header = Request::headers_converting(self.headers_input.get_text());
+                        let url = self.url_input.textarea.lines()[0].clone();
+                        // Получаем тело запроса и конвертируем его в JSON:
+                        let body = match Request::body_convert(self.body_input.get_text()) {
+                            Ok(val) => {
+                                val
+                            }
+                           Err(e)  => {
+                               let response = Response {
+                                   Metadata: Metadata {
+                                       code: 400, 
+                                       duration: std::time::Duration::ZERO,
+                                       size: 0
+                                   },
+                                   body: format!("Invalid JSON body: {}", e),
+                                   headers: String::new()
+                               };
+
+                               let _ = tx_clone.send(AppEvent::Error(AppTasks::UrlRequest, response));
+                               return;
+                           }
+                        };
+                        
+                        let client = self.client.clone();
+                        let method = self.method.clone();
+                        
                         handle.spawn(async move {
+                            // Отправляем состояние загрузки:
                             let _ = tx_clone.send(AppEvent::Loading(AppTasks::UrlRequest));
-                            if let Ok(result) = service::request::Request::make_request(input).await {
+
+
+                           // Делаем запрос: 
+                            if let Ok(result) = service::request::Request::make_request(url, header,body, method, client).await {
                                 let _ = tx_clone.send(AppEvent::Result(AppTasks::UrlRequest, result));
                             } else {
                                 let response = Response {
@@ -172,6 +211,8 @@ impl TabContent for RequestModel {
                                 };
                                 let _ = tx_clone.send(AppEvent::Error(AppTasks::UrlRequest, response));
                             }
+
+                            
                         });
                     }
                     _ if self.url_input.entered => {
@@ -184,15 +225,15 @@ impl TabContent for RequestModel {
             _ if self.focus == TabFocus::HeadersInput => {
                 match key.code {
                     KeyCode::Char('I') => {
-                        self.url_input.entered = !self.url_input.entered;
+                        self.headers_input.entered = !self.headers_input.entered;
                     }
                     
                     KeyCode::Char('s') if key.modifiers.contains(KeyModifiers::CONTROL)=> { 
                         
                     }
                     
-                    _ if self.url_input.entered => {
-                        self.url_input.textarea.input(key);
+                    _ if self.headers_input.entered => {
+                        self.headers_input.textarea.input(key);
                     }
                     _ => {}
                 }
@@ -201,15 +242,15 @@ impl TabContent for RequestModel {
             _ if self.focus == TabFocus::BodyInput => {
                 match key.code {
                     KeyCode::Char('I') => {
-                        self.url_input.entered = !self.url_input.entered;
+                        self.body_input.entered = !self.body_input.entered;
                     }
                     
                     KeyCode::Char('s') if key.modifiers.contains(KeyModifiers::CONTROL)=> { 
                         
                     }
                     
-                    _ if self.url_input.entered => {
-                        self.url_input.textarea.input(key);
+                    _ if self.body_input.entered => {
+                        self.body_input.textarea.input(key);
                     }
                     _ => {}
                 }
@@ -255,14 +296,16 @@ fn render_method<'a>(frame: &mut Frame,layout: Rect, get_style: impl Fn(TabFocus
     let post_method = Paragraph::new(Methods::as_str(&Methods::POST))
         .style(method_focus(Methods::POST));
         
-    let update_method = Paragraph::new(Methods::as_str(&Methods::PUT))
+    let put_method = Paragraph::new(Methods::as_str(&Methods::PUT))
         .style(method_focus(Methods::PUT));
+    
     let delete_method = Paragraph::new(Methods::as_str(&Methods::DELETE))
         .style(method_focus(Methods::DELETE));
     
+    
     frame.render_widget(get_method, widget_layout[0]);
     frame.render_widget(post_method, widget_layout[1]);
-    frame.render_widget(update_method, widget_layout[2]);
+    frame.render_widget(put_method, widget_layout[2]);
     frame.render_widget(delete_method, widget_layout[3]);
     
 }
@@ -334,9 +377,9 @@ impl Methods {
     pub fn next(self) -> Self{ 
         match self {
             Self::GET => Self::POST, 
-            Self::POST => Self::DELETE, 
-            Self::DELETE => Self::PUT, 
-            Self::PUT => Self::GET
+            Self::POST => Self::PUT, 
+            Self::PUT => Self::DELETE, 
+            Self::DELETE => Self::GET
         }
     }
 }

@@ -3,37 +3,30 @@ use crate::elements::tabs::TabContent;
 
 
 // Модель для таба Help:
-pub struct HelpModel{
-   pub rows: Vec<String>,
-}
-
-// Кастомные методы для таба Help:
-impl HelpModel {
-    pub fn new() -> Self {
-        let rows = vec![
-            "Cell1".to_string(), 
-            "Cell2".to_string(), 
-            "Cell3".to_string(), 
-        ];
-        return HelpModel { rows: rows, }
-    }
-}
+pub struct HelpModel;
 
 // Методы из инетфейса для таба Help
 impl<'a> TabContent for HelpModel {
 
     fn render(&self, frame: &mut Frame, area: Rect) {
-            // let rows = [Row::new(vec!["Cell", "Cell2", "Cell3"])];
-            let widths = [
-                Constraint::Length(10),
-                Constraint::Length(10),
-            ];
+        let tab_layout = Layout::horizontal([
+            Constraint::Percentage(10),
+            Constraint::Percentage(80),
+            Constraint::Percentage(10),
+        ]).split(area);
             
+        let table_width = [
+            Constraint::Fill(1),
+            Constraint::Fill(3),
+        ];
+        
             let rows = [
-                Row::new(vec!["Cell", "Cell"]),
-                Row::new(vec!["Cell2", "Cell2"]),
+                Row::new(vec!["ALT + {1, 2 ,3}", "Changing the tab"]),
+                Row::new(vec!["TAB", "On the Request tab, this works as a change in focus between elements."]),
+                Row::new(vec!["CTRL + S", "When the URL input field is focused and this combination is pressed, a request is sent."]),
+                Row::new(vec!["I", "Launching enter mode when focused on the input field."]),
             ];
-            let table = Table::new(rows, widths)
+            let table = Table::new(rows, table_width)
                 .column_spacing(1)
                 .style(Style::new().blue())
                 .header(Row::new(vec!["Hotkey", "Option"])
@@ -46,26 +39,8 @@ impl<'a> TabContent for HelpModel {
                 .cell_highlight_style(Style::new().blue()) 
                 .highlight_symbol(">>");
 
-            let layout_vertical = Layout::vertical([
-                Constraint::Fill(1),
-                Constraint::Length(20),
-                Constraint::Fill(1),
-            ]);
-
-            let v_areas = layout_vertical.split(area);
-            let middle_area = v_areas[1];
             
-            let layout_horizontal = Layout::horizontal([
-                Constraint::Fill(1),
-                Constraint::Length(20),
-                Constraint::Fill(1),
-            ]);
-            
-            let h_areas = layout_horizontal.split(middle_area);
-
-            let table_area = h_areas[1];
-            
-            frame.render_widget(table, table_area);
+            frame.render_widget(table, tab_layout[1]);
     }
 
     fn handle_input(&mut self, key: crossterm::event::KeyEvent) {

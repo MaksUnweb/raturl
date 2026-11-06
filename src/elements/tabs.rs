@@ -39,7 +39,7 @@ impl<'a> TabsModel<'a> {
     pub fn init_tabs_model(tx: tokio::sync::mpsc::UnboundedSender<AppEvent>) -> TabsModel<'a>{
 
         // Создаём модели:
-        let help_model = elements::help_tab::HelpModel::new();
+        let help_model = elements::help_tab::HelpModel{};
         let help_model: Box<dyn TabContent + 'a> = Box::new(help_model);
         
         // Создаём модель Request: 

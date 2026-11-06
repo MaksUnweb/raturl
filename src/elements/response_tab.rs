@@ -155,6 +155,6 @@ fn render_with_error(error: Response, frame: &mut Frame, area: Rect) {
         Constraint::Percentage(5),
     ]).split(area);
 
-    let body = Paragraph::new("Erorr make request!");
+    let body = Paragraph::new("Error make request!");
     frame.render_widget(body, tab_lauout[1]);
 }
