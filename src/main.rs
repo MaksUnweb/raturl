@@ -1,7 +1,7 @@
 
 use std::time::Duration;
 
-use crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers};
+use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use ratatui::{DefaultTerminal, Frame, layout::{Constraint, Layout}, style::Style, symbols, widgets::{Block, Paragraph, Tabs}};
 
 use crate::elements::{response_tab::Response, tabs::TabsModel};
@@ -78,13 +78,18 @@ fn app(terminal: &mut DefaultTerminal, model: &mut MainModel, rx: &mut tokio::sy
                    break; 
                 }
     
-                if key.modifiers.contains(KeyModifiers::ALT) {
-                    match key.code {
-                        KeyCode::Char('1') => {model.tabs.current = 0; continue;} // Таб Help 
-                        KeyCode::Char('2') => {model.tabs.current = 1; continue;} // Таб Request
-                        KeyCode::Char('3') => {model.tabs.current = 2; continue;} // Таб Response
-                        _ => {}
-                    }
+                // if key.modifiers.contains(KeyModifiers::ALT) {
+                //     match key.code {
+                //         KeyCode::Char('1') => {model.tabs.current = 0; continue;} // Таб Help 
+                //         KeyCode::Char('2') => {model.tabs.current = 1; continue;} // Таб Request
+                //         KeyCode::Char('3') => {model.tabs.current = 2; continue;} // Таб Response
+                //         _ => {}
+                //     }
+                // }
+
+                // Обрабатываю события переключения табов:
+                if handle_global_key(model, key) {
+                    continue;
                 }
     
                 let active_tab = model.tabs.current;
@@ -96,13 +101,21 @@ fn app(terminal: &mut DefaultTerminal, model: &mut MainModel, rx: &mut tokio::sy
     Ok(())
 }
 
+fn handle_global_key(model: &mut MainModel, key: KeyEvent) -> bool {
+    if key.modifiers.contains(KeyModifiers::ALT) {
+        match key.code {
+            KeyCode::Char('1') => {model.tabs.current = 0; }, // Таб Help 
+            KeyCode::Char('2') => {model.tabs.current = 1; }, // Таб Request
+            KeyCode::Char('3') => {model.tabs.current = 2;} // Таб Response
+            _ => {}
+        }
 
+        return true;
+    }
+    false
+}
 
 fn render(frame: &mut Frame, model: &MainModel) {
-
-    // Получаем размеры терминала:
-    let areaSizes = frame.area(); 
-    
 
     // Создаём элемент табов:
     let tabsModel = &model.tabs;
@@ -126,4 +139,53 @@ fn render(frame: &mut Frame, model: &MainModel) {
     frame.render_widget(tabsEl, areas[0]);
     let _ = tabsModel.tabs_models[tabsModel.current].render(frame, areas[1]);
     
+}
+
+
+mod tests {
+    use super::*; 
+
+    fn create_test_model() -> MainModel<'static> {
+        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+        
+        MainModel { 
+            tabs: TabsModel {
+                tabs_models: Vec::new(),
+                tabs: Vec::new(),
+                current: 0, 
+        },
+        tx: tx }
+    }
+
+    // -- Тестирую функции переключения табов: --
+    #[test]
+    fn alt_1_tab_test() {
+       let mut model = create_test_model();
+       let key = KeyEvent::new(KeyCode::Char('1'), KeyModifiers::ALT);
+
+       assert!(handle_global_key(&mut model, key));
+       assert_eq!(model.tabs.current, 0);
+       
+    }
+    
+    #[test]
+    fn alt_2_tab_test() {
+        
+        let mut model = create_test_model();
+        let key = KeyEvent::new(KeyCode::Char('2'), KeyModifiers::ALT);
+ 
+       assert!(handle_global_key(&mut model, key));
+        assert_eq!(model.tabs.current, 1);
+    }
+    
+    
+    #[test]
+    fn alt_3_tab_test() {
+        
+        let mut model = create_test_model();
+        let key = KeyEvent::new(KeyCode::Char('3'), KeyModifiers::ALT);
+ 
+        assert!(handle_global_key(&mut model, key));
+        assert_eq!(model.tabs.current, 2);
+    }
 }

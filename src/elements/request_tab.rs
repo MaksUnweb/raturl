@@ -19,7 +19,7 @@ use reqwest::Client;
 use tokio::runtime::Handle;
 
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum TabFocus {
     MethodSelector, 
     URLInput,
@@ -93,7 +93,7 @@ impl TabContent for RequestModel {
         // Функция для отображения фокуса:
         let get_style = |target: TabFocus| -> Style {
             if self.focus == target {
-                Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
+                Style::default().fg(Color::Blue).add_modifier(Modifier::BOLD)
             }else {
                Style::default().fg(Color::DarkGray) 
             }
@@ -130,146 +130,285 @@ impl TabContent for RequestModel {
         let _ = render_body_textarea(frame, vertical_layouts[1],&self.body_input, get_style);
     }
 
-
     fn handle_input(&mut self, key: KeyEvent) {
-        match key.code {
-            // Переключение фокуса между элементами:
-            KeyCode::Tab => {
-                self.focus = self.focus.next();
-                return;
-            }
-            
-            // Переключение методов в панели выбора методов:
-            _ if self.focus == TabFocus::MethodSelector => {
-                match key.code {
-                    KeyCode::Char(' ') => {
-                        self.method = self.method.next();
-                    }
-                    _ => {}
-                }
-                return;
-            }
-            
-            _ if self.focus == TabFocus::URLInput => {
-                match key.code {
-                    KeyCode::Char('I') => {
-                        self.url_input.entered = !self.url_input.entered;
-                    }
-
-                    
-                    KeyCode::Char('s') if key.modifiers.contains(KeyModifiers::CONTROL)=> {
-                        if !self.url_input.entered {
-                            return;
-                        }
-                        let handle = Handle::current();
-                        let tx_clone = self.tx.clone();
-
-                        // Получаем данные:
-                        let header = Request::headers_converting(self.headers_input.get_text());
-                        let url = self.url_input.textarea.lines()[0].clone();
-                        // Получаем тело запроса и конвертируем его в JSON:
-                        let body = match Request::body_convert(self.body_input.get_text()) {
-                            Ok(val) => {
-                                val
-                            }
-                           Err(e)  => {
-                               let response = Response {
-                                   Metadata: Metadata {
-                                       code: 400, 
-                                       duration: std::time::Duration::ZERO,
-                                       size: 0
-                                   },
-                                   body: format!("Invalid JSON body: {}", e),
-                                   headers: String::new()
-                               };
-
-                               let _ = tx_clone.send(AppEvent::Error(AppTasks::UrlRequest, response));
-                               return;
-                           }
-                        };
-                        
-                        let client = self.client.clone();
-                        let method = self.method.clone();
-                        
-                        handle.spawn(async move {
-                            // Отправляем состояние загрузки:
-                            let _ = tx_clone.send(AppEvent::Loading(AppTasks::UrlRequest));
-
-
-                           // Делаем запрос: 
-                            if let Ok(result) = service::request::Request::make_request(url, header,body, method, client).await {
-                                let _ = tx_clone.send(AppEvent::Result(AppTasks::UrlRequest, result));
-                            } else {
-                                let response = Response {
-                                    Metadata: Metadata {
-                                        code: 500,
-                                        duration: std::time::Duration::from_secs(1),
-                                        size: 0,
-                                    },
-                                    body: String::from("Error make request"),
-                                    headers: String::from("Error make request"),
-                                };
-                                let _ = tx_clone.send(AppEvent::Error(AppTasks::UrlRequest, response));
-                            }
-
-                            
-                        });
-                    }
-                    _ if self.url_input.entered => {
-                        self.url_input.textarea.input(key);
-                    }
-                    _ => {}
-                }
-            }
-            
-            _ if self.focus == TabFocus::HeadersInput => {
-                match key.code {
-                    KeyCode::Char('I') => {
-                        self.headers_input.entered = !self.headers_input.entered;
-                    }
-                    
-                    KeyCode::Char('s') if key.modifiers.contains(KeyModifiers::CONTROL)=> { 
-                        
-                    }
-                    
-                    _ if self.headers_input.entered => {
-                        self.headers_input.textarea.input(key);
-                    }
-                    _ => {}
-                }
-            }
-
-            _ if self.focus == TabFocus::BodyInput => {
-                match key.code {
-                    KeyCode::Char('I') => {
-                        self.body_input.entered = !self.body_input.entered;
-                    }
-                    
-                    KeyCode::Char('s') if key.modifiers.contains(KeyModifiers::CONTROL)=> { 
-                        
-                    }
-                    
-                    _ if self.body_input.entered => {
-                        self.body_input.textarea.input(key);
-                    }
-                    _ => {}
-                }
-            }
-            
-            _ => {}
-        }
+       if self.handle_focus(key) {
+          return;
+       } 
+        
+       match self.focus {
+          TabFocus::MethodSelector => self.handle_method_input(key), 
+          TabFocus::URLInput => self.handle_url_input(key),
+          TabFocus::HeadersInput => self.handler_headers_input(key),
+          TabFocus::BodyInput => self.handler_body_input(key),
+       }
     }
-    
+
+//     fn handle_input(&mut self, key: KeyEvent) {
+//         match key.code {
+//             // Переключение фокуса между элементами:
+//             KeyCode::Tab => {
+//                 self.focus = self.focus.next();
+//                 return;
+//             }
+//             
+//             // Переключение методов в панели выбора методов:
+//             _ if self.focus == TabFocus::MethodSelector => {
+//                 match key.code {
+//                     KeyCode::Char(' ') => {
+//                         self.method = self.method.next();
+//                     }
+//                     _ => {}
+//                 }
+//                 return;
+//             }
+//             
+//             _ if self.focus == TabFocus::URLInput => {
+//                 match key.code {
+//                     KeyCode::Char('I') => {
+//                         self.url_input.entered = !self.url_input.entered;
+//                     }
+// 
+//                     
+//                     KeyCode::Char('s') if key.modifiers.contains(KeyModifiers::CONTROL)=> {
+//                         if !self.url_input.entered {
+//                             return;
+//                         }
+//                         let handle = Handle::current();
+//                         let tx_clone = self.tx.clone();
+// 
+//                         // Получаем данные:
+//                         let header = Request::headers_converting(self.headers_input.get_text());
+//                         let url = self.url_input.textarea.lines()[0].clone();
+//                         // Получаем тело запроса и конвертируем его в JSON:
+//                         let body = match Request::body_convert(self.body_input.get_text()) {
+//                             Ok(val) => {
+//                                 val
+//                             }
+//                            Err(e)  => {
+//                                let response = Response {
+//                                    Metadata: Metadata {
+//                                        code: 400, 
+//                                        duration: std::time::Duration::ZERO,
+//                                        size: 0
+//                                    },
+//                                    body: format!("Invalid JSON body: {}", e),
+//                                    headers: String::new()
+//                                };
+// 
+//                                let _ = tx_clone.send(AppEvent::Error(AppTasks::UrlRequest, response));
+//                                return;
+//                            }
+//                         };
+//                         
+//                         let client = self.client.clone();
+//                         let method = self.method.clone();
+//                         
+//                         handle.spawn(async move {
+//                             // Отправляем состояние загрузки:
+//                             let _ = tx_clone.send(AppEvent::Loading(AppTasks::UrlRequest));
+// 
+// 
+//                            // Делаем запрос: 
+//                             if let Ok(result) = service::request::Request::make_request(url, header,body, method, client).await {
+//                                 let _ = tx_clone.send(AppEvent::Result(AppTasks::UrlRequest, result));
+//                             } else {
+//                                 let response = Response {
+//                                     Metadata: Metadata {
+//                                         code: 500,
+//                                         duration: std::time::Duration::from_secs(1),
+//                                         size: 0,
+//                                     },
+//                                     body: String::from("Error make request"),
+//                                     headers: String::from("Error make request"),
+//                                 };
+//                                 let _ = tx_clone.send(AppEvent::Error(AppTasks::UrlRequest, response));
+//                             }
+// 
+//                             
+//                         });
+//                     }
+//                     _ if self.url_input.entered => {
+//                         self.url_input.textarea.input(key);
+//                     }
+//                     _ => {}
+//                 }
+//             }
+//             
+//             _ if self.focus == TabFocus::HeadersInput => {
+//                 match key.code {
+//                     KeyCode::Char('I') => {
+//                         self.headers_input.entered = !self.headers_input.entered;
+//                     }
+//                     
+//                     KeyCode::Char('s') if key.modifiers.contains(KeyModifiers::CONTROL)=> { 
+//                         
+//                     }
+//                     
+//                     _ if self.headers_input.entered => {
+//                         self.headers_input.textarea.input(key);
+//                     }
+//                     _ => {}
+//                 }
+//             }
+// 
+//             _ if self.focus == TabFocus::BodyInput => {
+//                 match key.code {
+//                     KeyCode::Char('I') => {
+//                         self.body_input.entered = !self.body_input.entered;
+//                     }
+//                     
+//                     KeyCode::Char('s') if key.modifiers.contains(KeyModifiers::CONTROL)=> { 
+//                         
+//                     }
+//                     
+//                     _ if self.body_input.entered => {
+//                         self.body_input.textarea.input(key);
+//                     }
+//                     _ => {}
+//                 }
+//             }
+//             
+//             _ => {}
+//         }
+//     }
 
     fn handle_event(&mut self, event: &crate::AppEvent) {}
 }
 
 
+impl RequestModel {
+
+    // Обработка переключения фокуса между элементами
+    fn handle_focus(&mut self, key: KeyEvent) -> bool {
+        if key.code == KeyCode::Tab {
+            self.focus = self.focus.next();
+            return true
+        }
+        false
+    }
+    
+    // Обработка переключения выбранного метода
+    fn handle_method_input(&mut self, key: KeyEvent) {
+        if key.code == KeyCode::Char(' ') {
+            self.method = self.method.next();
+        }
+    } 
+
+    // Обработка ввода URL:
+    fn handle_url_input(&mut self, key: KeyEvent) {
+        match key.code {
+            KeyCode::Char('I') => {
+                self.url_input.entered = !self.url_input.entered;
+            }
+    
+            
+            KeyCode::Char('s') if key.modifiers.contains(KeyModifiers::CONTROL)=> {
+                if !self.url_input.entered {
+                    return;
+                }
+                let handle = Handle::current();
+                let tx_clone = self.tx.clone();
+    
+                // Получаем данные:
+                let header = Request::headers_converting(self.headers_input.get_text());
+                let url = self.url_input.textarea.lines()[0].clone();
+                // Получаем тело запроса и конвертируем его в JSON:
+                let body = match Request::body_convert(self.body_input.get_text()) {
+                    Ok(val) => {
+                        val
+                    }
+                    Err(e)  => {
+                        let response = Response {
+                            Metadata: Metadata {
+                                code: 400, 
+                                duration: std::time::Duration::ZERO,
+                                size: 0
+                            },
+                            body: format!("Invalid JSON body: {}", e),
+                            headers: String::new()
+                        };
+    
+                        let _ = tx_clone.send(AppEvent::Error(AppTasks::UrlRequest, response));
+                        return;
+                    }
+                };
+                
+                let client = self.client.clone();
+                let method = self.method.clone();
+                
+                handle.spawn(async move {
+                    // Отправляем состояние загрузки:
+                    let _ = tx_clone.send(AppEvent::Loading(AppTasks::UrlRequest));
+    
+    
+                    // Делаем запрос: 
+                    if let Ok(result) = service::request::Request::make_request(url, header,body, method, client).await {
+                        let _ = tx_clone.send(AppEvent::Result(AppTasks::UrlRequest, result));
+                    } else {
+                        let response = Response {
+                            Metadata: Metadata {
+                                code: 500,
+                                duration: std::time::Duration::from_secs(1),
+                                size: 0,
+                            },
+                            body: String::from("Error make request"),
+                            headers: String::from("Error make request"),
+                        };
+                        let _ = tx_clone.send(AppEvent::Error(AppTasks::UrlRequest, response));
+                    }
+    
+                    
+                });
+            }
+            _ if self.url_input.entered => {
+                self.url_input.textarea.input(key);
+            }
+            _ => {}
+                }
+        }
+
+        // Обработка ввода заголовков:
+    fn handler_headers_input(&mut self, key: KeyEvent) {
+        match key.code {
+            KeyCode::Char('I') => {
+                self.headers_input.entered = !self.headers_input.entered;
+            }
+            
+            KeyCode::Char('s') if key.modifiers.contains(KeyModifiers::CONTROL)=> { 
+                
+            }
+            
+            _ if self.headers_input.entered => {
+                self.headers_input.textarea.input(key);
+            }
+            _ => {}
+                }
+    }
+
+    // Обработка ввода тела запроса:
+    fn handler_body_input(&mut self, key: KeyEvent) {
+        match key.code {
+            KeyCode::Char('I') => {
+                self.body_input.entered = !self.body_input.entered;
+            }
+            
+            KeyCode::Char('s') if key.modifiers.contains(KeyModifiers::CONTROL)=> { 
+                
+            }
+            
+            _ if self.body_input.entered => {
+                self.body_input.textarea.input(key);
+            }
+            _ => {}
+                }
+    }
+}
+
 fn render_method<'a>(frame: &mut Frame,layout: Rect, get_style: impl Fn(TabFocus) -> Style, methods: Methods) {
     // Функция для проверки состояния фокуса на каком-либо методе:
     let method_focus = |target: Methods| -> Style {
         if methods == target {
-            Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
+            Style::default().fg(Color::Blue).add_modifier(Modifier::BOLD)
         }else {
              Style::default().fg(Color::DarkGray) 
         }
@@ -381,5 +520,58 @@ impl Methods {
             Self::PUT => Self::DELETE, 
             Self::DELETE => Self::GET
         }
+    }
+}
+
+
+mod tests {
+    use super::*; 
+
+    fn _create_test_model() -> RequestModel {
+        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+        
+        RequestModel { 
+            method: Methods::GET, 
+            focus: TabFocus::MethodSelector, 
+            url_input: InputModel::new(), 
+            headers_input: InputModel::new(), 
+            body_input: InputModel::new(), 
+            tx: tx, 
+            client: Client::new()
+        }
+    }
+
+    // Функция для тестирования переключения фокуса:
+    #[test]
+    fn test_handle_focus() {
+        let mut model = _create_test_model();
+        let key = KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE);
+       
+        assert!(model.handle_focus(key));
+        assert_eq!(model.focus, TabFocus::URLInput);
+    }
+    
+    // Тестирование ввода URL
+    #[test]
+    fn test_handle_url_input_insert_mode() {
+       let mut model = _create_test_model();
+       
+       let key = KeyEvent::new(KeyCode::Char('I'), KeyModifiers::NONE);
+
+       // Вызываем тестируемую функцию:
+       model.handle_url_input(key);
+
+       assert_eq!(model.url_input.entered, true);
+       
+    }
+
+    // Тестирование ввода заголовков: 
+    #[test]
+    fn test_handle_headers_input() {
+       let mut model = _create_test_model(); 
+       let key = KeyEvent::new(KeyCode::Char('I'), KeyModifiers::NONE);
+
+      model.handler_headers_input(key); 
+      assert_eq!(model.headers_input.entered, true);
     }
 }

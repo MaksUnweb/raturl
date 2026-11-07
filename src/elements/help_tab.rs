@@ -43,7 +43,7 @@ impl<'a> TabContent for HelpModel {
             frame.render_widget(table, tab_layout[1]);
     }
 
-    fn handle_input(&mut self, key: crossterm::event::KeyEvent) {
+    fn handle_input(&mut self, _key: crossterm::event::KeyEvent) {
        return 
     }
 }
