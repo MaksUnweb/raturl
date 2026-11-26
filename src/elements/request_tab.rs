@@ -16,6 +16,8 @@ use ratatui::{
 };
 use ratatui_textarea::TextArea;
 use reqwest::Client;
+use reqwest::header::HeaderMap;
+use serde_json::Value;
 use tokio::runtime::Handle;
 
 
@@ -73,8 +75,8 @@ impl RequestModel {
 
 impl InputModel {
     pub fn new() -> Self {
-        let mut textarea = TextArea::default();
-        textarea.set_placeholder_text("Enter data...");
+        let textarea = TextArea::default();
+        // textarea.set_placeholder_text("Enter data...");
         
         Self {
             textarea: textarea,
@@ -143,136 +145,8 @@ impl TabContent for RequestModel {
        }
     }
 
-//     fn handle_input(&mut self, key: KeyEvent) {
-//         match key.code {
-//             // Переключение фокуса между элементами:
-//             KeyCode::Tab => {
-//                 self.focus = self.focus.next();
-//                 return;
-//             }
-//             
-//             // Переключение методов в панели выбора методов:
-//             _ if self.focus == TabFocus::MethodSelector => {
-//                 match key.code {
-//                     KeyCode::Char(' ') => {
-//                         self.method = self.method.next();
-//                     }
-//                     _ => {}
-//                 }
-//                 return;
-//             }
-//             
-//             _ if self.focus == TabFocus::URLInput => {
-//                 match key.code {
-//                     KeyCode::Char('I') => {
-//                         self.url_input.entered = !self.url_input.entered;
-//                     }
-// 
-//                     
-//                     KeyCode::Char('s') if key.modifiers.contains(KeyModifiers::CONTROL)=> {
-//                         if !self.url_input.entered {
-//                             return;
-//                         }
-//                         let handle = Handle::current();
-//                         let tx_clone = self.tx.clone();
-// 
-//                         // Получаем данные:
-//                         let header = Request::headers_converting(self.headers_input.get_text());
-//                         let url = self.url_input.textarea.lines()[0].clone();
-//                         // Получаем тело запроса и конвертируем его в JSON:
-//                         let body = match Request::body_convert(self.body_input.get_text()) {
-//                             Ok(val) => {
-//                                 val
-//                             }
-//                            Err(e)  => {
-//                                let response = Response {
-//                                    Metadata: Metadata {
-//                                        code: 400, 
-//                                        duration: std::time::Duration::ZERO,
-//                                        size: 0
-//                                    },
-//                                    body: format!("Invalid JSON body: {}", e),
-//                                    headers: String::new()
-//                                };
-// 
-//                                let _ = tx_clone.send(AppEvent::Error(AppTasks::UrlRequest, response));
-//                                return;
-//                            }
-//                         };
-//                         
-//                         let client = self.client.clone();
-//                         let method = self.method.clone();
-//                         
-//                         handle.spawn(async move {
-//                             // Отправляем состояние загрузки:
-//                             let _ = tx_clone.send(AppEvent::Loading(AppTasks::UrlRequest));
-// 
-// 
-//                            // Делаем запрос: 
-//                             if let Ok(result) = service::request::Request::make_request(url, header,body, method, client).await {
-//                                 let _ = tx_clone.send(AppEvent::Result(AppTasks::UrlRequest, result));
-//                             } else {
-//                                 let response = Response {
-//                                     Metadata: Metadata {
-//                                         code: 500,
-//                                         duration: std::time::Duration::from_secs(1),
-//                                         size: 0,
-//                                     },
-//                                     body: String::from("Error make request"),
-//                                     headers: String::from("Error make request"),
-//                                 };
-//                                 let _ = tx_clone.send(AppEvent::Error(AppTasks::UrlRequest, response));
-//                             }
-// 
-//                             
-//                         });
-//                     }
-//                     _ if self.url_input.entered => {
-//                         self.url_input.textarea.input(key);
-//                     }
-//                     _ => {}
-//                 }
-//             }
-//             
-//             _ if self.focus == TabFocus::HeadersInput => {
-//                 match key.code {
-//                     KeyCode::Char('I') => {
-//                         self.headers_input.entered = !self.headers_input.entered;
-//                     }
-//                     
-//                     KeyCode::Char('s') if key.modifiers.contains(KeyModifiers::CONTROL)=> { 
-//                         
-//                     }
-//                     
-//                     _ if self.headers_input.entered => {
-//                         self.headers_input.textarea.input(key);
-//                     }
-//                     _ => {}
-//                 }
-//             }
-// 
-//             _ if self.focus == TabFocus::BodyInput => {
-//                 match key.code {
-//                     KeyCode::Char('I') => {
-//                         self.body_input.entered = !self.body_input.entered;
-//                     }
-//                     
-//                     KeyCode::Char('s') if key.modifiers.contains(KeyModifiers::CONTROL)=> { 
-//                         
-//                     }
-//                     
-//                     _ if self.body_input.entered => {
-//                         self.body_input.textarea.input(key);
-//                     }
-//                     _ => {}
-//                 }
-//             }
-//             
-//             _ => {}
-//         }
-//     }
 
-    fn handle_event(&mut self, event: &crate::AppEvent) {}
+    fn handle_event(&mut self, _event: &crate::AppEvent) {}
 }
 
 
@@ -293,7 +167,7 @@ impl RequestModel {
             self.method = self.method.next();
         }
     } 
-
+    
     // Обработка ввода URL:
     fn handle_url_input(&mut self, key: KeyEvent) {
         match key.code {
@@ -309,26 +183,45 @@ impl RequestModel {
                 let handle = Handle::current();
                 let tx_clone = self.tx.clone();
     
+                // Замыкание для отправки ошибки:
+                let report_error = |message: String|{
+                    let response = Response {
+                        Metadata: Metadata {
+                            code: 400, 
+                            duration: std::time::Duration::ZERO,
+                            size: 0
+                        },
+                        body: message,
+                        headers: String::new()
+                    };
+
+                    let _ = tx_clone.send(AppEvent::Error(AppTasks::UrlRequest, response));
+                    return;
+                };
+
+                
                 // Получаем данные:
-                let header = Request::headers_converting(self.headers_input.get_text());
+                let headers: HeaderMap = match Request::header_convert(self.headers_input.get_text()) {
+                    Ok(headers) => {
+                        headers
+                    }
+                    Err(e) => {
+                        report_error(format!("Invalid JSON headers: {:?}", e));
+                        return;
+                    }
+                };
+                
                 let url = self.url_input.textarea.lines()[0].clone();
                 // Получаем тело запроса и конвертируем его в JSON:
-                let body = match Request::body_convert(self.body_input.get_text()) {
-                    Ok(val) => {
+                let body: Value = match Request::body_convert(self.body_input.get_text()) {
+                    Ok(Some(val)) => {
                         val
                     }
+                    Ok(None) => {
+                     serde_json::Value::Null 
+                    }
                     Err(e)  => {
-                        let response = Response {
-                            Metadata: Metadata {
-                                code: 400, 
-                                duration: std::time::Duration::ZERO,
-                                size: 0
-                            },
-                            body: format!("Invalid JSON body: {}", e),
-                            headers: String::new()
-                        };
-    
-                        let _ = tx_clone.send(AppEvent::Error(AppTasks::UrlRequest, response));
+                        report_error(format!("Invalid JSON body: {:?}", e));
                         return;
                     }
                 };
@@ -340,23 +233,21 @@ impl RequestModel {
                     // Отправляем состояние загрузки:
                     let _ = tx_clone.send(AppEvent::Loading(AppTasks::UrlRequest));
     
-    
-                    // Делаем запрос: 
-                    if let Ok(result) = service::request::Request::make_request(url, header,body, method, client).await {
-                        let _ = tx_clone.send(AppEvent::Result(AppTasks::UrlRequest, result));
-                    } else {
-                        let response = Response {
-                            Metadata: Metadata {
-                                code: 500,
-                                duration: std::time::Duration::from_secs(1),
-                                size: 0,
-                            },
-                            body: String::from("Error make request"),
-                            headers: String::from("Error make request"),
-                        };
-                        let _ = tx_clone.send(AppEvent::Error(AppTasks::UrlRequest, response));
+                    match service::request::Request::make_request(url, headers,body, method, client).await {
+                        Ok(result) => {
+                            let _ = tx_clone.send(AppEvent::Result(AppTasks::UrlRequest, result));
+                        }
+                        Err(e) => {
+                            let error_text = format!("{:?}", e);
+                           let response = Response {
+                               Metadata: Metadata { code: 500, duration: std::time::Duration::ZERO, size: error_text.len() },
+                               body: error_text.clone(),
+                               headers: String::from(""),
+                           };
+                            
+                            let _ = tx_clone.send(AppEvent::Error(AppTasks::UrlRequest, response));
+                        }
                     }
-    
                     
                 });
             }
@@ -468,6 +359,7 @@ fn render_url_textarea<'a>(frame: &mut Frame, layout: Rect ,input: &InputModel, 
 fn render_headers_textarea<'a>(frame: &mut Frame, layout: Rect ,input: &InputModel, get_style: impl Fn(TabFocus) -> Style) {
 
     let mut textarea = input.textarea.clone();
+    textarea.set_placeholder_text("{\"Content-Type\": \"application/json\"}");
     textarea.set_block(
         Block::bordered()
             .title("Enter headers:")
@@ -481,6 +373,7 @@ fn render_headers_textarea<'a>(frame: &mut Frame, layout: Rect ,input: &InputMod
 fn render_body_textarea<'a>(frame: &mut Frame, layout: Rect ,input: &InputModel, get_style: impl Fn(TabFocus) -> Style) {
 
     let mut textarea = input.textarea.clone();
+    textarea.set_placeholder_text("{\"name\": \"Alex\"}");
     textarea.set_block(
         Block::bordered()
             .title("Enter body:")

@@ -1,5 +1,6 @@
 use crossterm::event::{KeyCode, KeyEvent};
 use ratatui::{Frame, layout::{Constraint, Layout, Rect}, widgets::Paragraph};
+use serde_json::{Value, json};
 
 use crate::{AppEvent::{self, Loading}, AppTasks, elements::tabs::TabContent};
 
@@ -47,11 +48,11 @@ impl TabContent for ResponseModel {
             render_with_error(error.clone(), frame, area);
         }else{
             // Создаём layout для общего отображения:
-            let tab_lauout = Layout::horizontal([
-                Constraint::Percentage(5),
-                Constraint::Percentage(90),
-                Constraint::Percentage(5),
-            ]);
+            // let tab_lauout = Layout::horizontal([
+            //     Constraint::Percentage(5),
+            //     Constraint::Percentage(90),
+            //     Constraint::Percentage(5),
+            // ]);
             
             let paragraph = Paragraph::new("Enter your request on \"Request\" page");
             
@@ -143,6 +144,7 @@ fn render_with_data(result: Response, scroll: u16, frame: &mut Frame, area: Rect
    let metadata_el = Paragraph::new(metadata_str);
    let headers_el = Paragraph::new(format!("Headers: {}", result.headers));
     let body = Paragraph::new(result.body).scroll((scroll, 0));
+
     frame.render_widget(metadata_el, content_layout[0]);
     frame.render_widget(headers_el, content_layout[1]);
     frame.render_widget(body, content_layout[2]);
@@ -155,6 +157,6 @@ fn render_with_error(error: Response, frame: &mut Frame, area: Rect) {
         Constraint::Percentage(5),
     ]).split(area);
 
-    let body = Paragraph::new("Error make request!");
+    let body = Paragraph::new(error.body);
     frame.render_widget(body, tab_lauout[1]);
 }

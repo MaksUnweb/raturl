@@ -4,7 +4,7 @@ use reqwest::{Client, header::{HeaderMap, HeaderName, HeaderValue}};
 use anyhow::{Result};
 use serde_json::Value;
 use crate::elements::{request_tab::Methods, response_tab::{Metadata, Response}};
-use std::{fmt::Write, str::FromStr};
+use std::{collections::HashMap, fmt::Write, str::FromStr};
 pub struct Request;
 
 impl Request {
@@ -36,39 +36,41 @@ impl Request {
         
     }
 
-    // -- Для преобразования из строки в тип HeaderMap: --
-    pub fn headers_converting(input_headers: String) -> HeaderMap {
-       let mut output: HeaderMap = HeaderMap::new();
 
-       for line in input_headers.lines() {
-           if let Some((k, v)) = line.split_once(':') {
-               let k = k.trim();
-               let v = v.trim();
-
-               if let (Ok(name), Ok(value)) = (HeaderName::from_str(k), HeaderValue::from_str(v)) {
-                   output.insert(name, value);
-               }
-           }
-       }
-       
-       output
+    // -- Преобразование заголовков из JSON-строки в тип HeaderMap: --
+    pub fn header_convert(raw_headers: String) -> Result<HeaderMap>{
+        let raw_headers = raw_headers.trim();
+        let pairs: HashMap<String, String> = serde_json::from_str(raw_headers)?;
+        let mut headers = HeaderMap::new();
+        for (name, value) in pairs {
+           headers.insert(HeaderName::try_from(name)?, HeaderValue::try_from(value)?);
+        }
+       Ok(headers) 
     }
 
+    
     // -- Для преобразования из body строки в JSON -- 
-    pub fn body_convert(raw_body: String) -> Result<serde_json::Value> {
-        let body: Value = serde_json::from_str(&raw_body.trim())?;
-        return Ok(body)
+    pub fn body_convert(raw_body: String) -> Result<Option<serde_json::Value>> {
+        let trimmed = raw_body.trim();
+        if trimmed.is_empty() {
+            return Ok(None);
+        }
+        Ok(Some(serde_json::from_str::<serde_json::Value>(trimmed)?))
     }
 
+    
     // -- МЕТОДЫ ДЛЯ ЗАПРСОВ --
     
     pub async fn get_request(url: String, headers: HeaderMap, client: Client) 
     -> Result<Response> {
 
-        let response_server = client.get(url)
-            .headers(headers) 
-            .send() 
-            .await?;
+        let mut req = client.get(url); 
+
+        if !headers.is_empty() {
+            req = req.headers(headers)
+        }
+        
+        let response_server = req.send().await?;
             
 
         let headers_response = response_server.headers();

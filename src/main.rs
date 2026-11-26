@@ -2,7 +2,7 @@
 use std::time::Duration;
 
 use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
-use ratatui::{DefaultTerminal, Frame, layout::{Constraint, Layout}, style::Style, symbols, widgets::{Block, Paragraph, Tabs}};
+use ratatui::{DefaultTerminal, Frame, layout::{Constraint, Layout}, style::Style, widgets::{Block, Tabs}};
 
 use crate::elements::{response_tab::Response, tabs::TabsModel};
 mod elements;
