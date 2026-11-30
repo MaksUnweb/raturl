@@ -4,7 +4,7 @@ use reqwest::{Client, header::{HeaderMap, HeaderName, HeaderValue}};
 use anyhow::{Result};
 use serde_json::Value;
 use crate::elements::{request_tab::Methods, response_tab::{Metadata, Response}};
-use std::{collections::HashMap, fmt::Write, str::FromStr};
+use std::{collections::HashMap, fmt::Write, str::FromStr, time::Instant};
 pub struct Request;
 
 impl Request {
@@ -38,14 +38,17 @@ impl Request {
 
 
     // -- Преобразование заголовков из JSON-строки в тип HeaderMap: --
-    pub fn header_convert(raw_headers: String) -> Result<HeaderMap>{
+    pub fn header_convert(raw_headers: String) -> Result<Option<HeaderMap>>{
         let raw_headers = raw_headers.trim();
+        if raw_headers.is_empty() {
+            return Ok(None);
+        } 
         let pairs: HashMap<String, String> = serde_json::from_str(raw_headers)?;
         let mut headers = HeaderMap::new();
         for (name, value) in pairs {
            headers.insert(HeaderName::try_from(name)?, HeaderValue::try_from(value)?);
         }
-       Ok(headers) 
+       Ok(Some(headers)) 
     }
 
     
@@ -70,6 +73,7 @@ impl Request {
             req = req.headers(headers)
         }
         
+        let start_req = Instant::now();
         let response_server = req.send().await?;
             
 
@@ -87,7 +91,7 @@ impl Request {
         
         let metadata = Metadata {
             code: code,
-            duration: std::time::Duration::from_millis(0),
+            duration: start_req.elapsed(),
             size: total_size,
         };
 
@@ -104,12 +108,18 @@ impl Request {
     pub async fn post_request(url: String, headers: HeaderMap, body: serde_json::Value, client: Client)
    -> Result<Response> {
         
-        let response_server = client.post(url)
-            .headers(headers) 
-            .json(&body)
-            .send() 
-            .await?;
-            
+       let mut req = client.post(url);
+       if !headers.is_empty() {
+           req = req.headers(headers)
+       }
+
+       if !body.is_null() {
+           req = req.json(&body);
+       }
+       
+       let start_req = Instant::now();
+       let response_server = req.send().await?;
+       
 
         let headers_response = response_server.headers();
         let mut headers_str = String::new();
@@ -125,7 +135,7 @@ impl Request {
         
         let metadata = Metadata {
             code: code,
-            duration: std::time::Duration::from_millis(0),
+            duration: start_req.elapsed(),
             size: total_size,
         };
 
@@ -141,13 +151,20 @@ impl Request {
     
     pub async fn put_request(url: String, headers: HeaderMap, body: serde_json::Value, client: Client)
    -> Result<Response> {
+       
+       let mut req = client.put(url);
         
-        let response_server = client.put(url)
-            .headers(headers) 
-            .send() 
-            .await?;
-            
+        if !headers.is_empty() {
+            req = req.headers(headers);
+        }
 
+        if !body.is_null() {
+            req = req.json(&body);
+        }
+        
+        let start_req = Instant::now();
+        let response_server = req.send().await?;
+        
         let headers_response = response_server.headers();
         let mut headers_str = String::new();
         for (key, value) in headers_response.iter() {
@@ -162,7 +179,7 @@ impl Request {
         
         let metadata = Metadata {
             code: code,
-            duration: std::time::Duration::from_millis(0),
+            duration: start_req.elapsed(),
             size: total_size,
         };
 
@@ -178,11 +195,13 @@ impl Request {
     pub async fn delete_request(url: String, headers: HeaderMap, body: serde_json::Value, client: Client)
    -> Result<Response> {
         
-        let response_server = client.delete(url)
-            .headers(headers) 
-            .send() 
-            .await?;
-            
+       let mut req = client.delete(url);
+        if !headers.is_empty() {
+            req = req.headers(headers);
+        }
+
+        let start_req = Instant::now();
+        let response_server = req.send().await?;
 
         let headers_response = response_server.headers();
         let mut headers_str = String::new();
@@ -198,7 +217,7 @@ impl Request {
         
         let metadata = Metadata {
             code: code,
-            duration: std::time::Duration::from_millis(0),
+            duration: start_req.elapsed(),
             size: total_size,
         };
 
@@ -209,5 +228,51 @@ impl Request {
         };
         
         Ok(response)
+    }
+}
+
+#[cfg(test)]
+mod tests{
+
+use super::*; 
+
+   #[test]
+   fn test_headers_convert_check_empty() {
+       let empty_string = String::from("");
+
+       let result = Request::header_convert(empty_string).expect("Header вернул ошибку!");
+       assert_eq!(result, None);
+   }
+
+   
+   #[test]
+   fn test_headers_convert_value() {
+       let text = String::from("test-text");
+       let result = Request::header_convert(text);
+       assert!(result.is_err())
+   }
+   
+   #[test]
+    fn header_convert_returns_headers() {
+        let raw = r#"{
+            "Content-Type": "application/json",
+            "Authorization": "Bearer token"
+        }"#;
+
+        let result = Request::header_convert(raw.to_owned())
+            .expect("Ожидался успешный результат")
+            .expect("Ожидался HeaderMap");
+
+        assert_eq!(
+            result.get("content-type").unwrap().to_str().unwrap(),
+            "application/json"
+        );
+
+        assert_eq!(
+            result.get("authorization").unwrap().to_str().unwrap(),
+            "Bearer token"
+        );
+
+        assert_eq!(result.len(), 2);
     }
 }

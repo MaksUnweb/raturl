@@ -1,5 +1,5 @@
 use crossterm::event::{KeyCode, KeyEvent};
-use ratatui::{Frame, layout::{Constraint, Layout, Rect}, widgets::Paragraph};
+use ratatui::{Frame, layout::{Constraint, Layout, Rect}, style::{Color, Style}, text::{Line, Span}, widgets::Paragraph};
 use serde_json::{Value, json};
 
 use crate::{AppEvent::{self, Loading}, AppTasks, elements::tabs::TabContent};
@@ -139,9 +139,20 @@ fn render_with_data(result: Response, scroll: u16, frame: &mut Frame, area: Rect
 
    // Сами элементы:
    
-   let metadata_str = format!("Code: {} | Duration: {}ms | Size: {}", result.Metadata.code, result.Metadata.duration.as_millis(), result.Metadata.size);
+   let label_style = Style::default().fg(Color::LightYellow);
    
-   let metadata_el = Paragraph::new(metadata_str);
+   let metadata = Line::from(vec![
+       Span::styled("Code", label_style),
+       Span::raw(format!(": {} | ", result.Metadata.code)),
+       Span::styled("Duration", label_style),
+       Span::raw(format!(": {} ms | ", result.Metadata.duration.as_millis())),
+       Span::styled("Size", label_style),
+       Span::raw(format!(": {}", result.Metadata.size)),
+   ]);
+   
+   let metadata_el = Paragraph::new(metadata);
+
+   
    let headers_el = Paragraph::new(format!("Headers: {}", result.headers));
     let body = Paragraph::new(result.body).scroll((scroll, 0));
 

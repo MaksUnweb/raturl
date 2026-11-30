@@ -202,8 +202,11 @@ impl RequestModel {
                 
                 // Получаем данные:
                 let headers: HeaderMap = match Request::header_convert(self.headers_input.get_text()) {
-                    Ok(headers) => {
+                    Ok(Some(headers)) => {
                         headers
+                    }
+                    Ok(None) => {
+                        HeaderMap::new()
                     }
                     Err(e) => {
                         report_error(format!("Invalid JSON headers: {:?}", e));
@@ -467,4 +470,5 @@ mod tests {
       model.handler_headers_input(key); 
       assert_eq!(model.headers_input.entered, true);
     }
+
 }
