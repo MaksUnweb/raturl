@@ -1,6 +1,6 @@
 use crossterm::event::{KeyCode, KeyEvent};
-use ratatui::{Frame, layout::{Constraint, Layout, Rect}, style::{Color, Style}, text::{Line, Span}, widgets::Paragraph};
-use crate::{AppEvent::self, AppTasks, elements::tabs::TabContent};
+use ratatui::{Frame, layout::{Constraint, Layout, Rect}, style::{Color, Style, Stylize}, text::{Line, Span}, widgets::Paragraph};
+use crate::{AppEvent::self, AppTasks, elements::{colors::ACCENT_COLOR, tabs::TabContent}};
 
 
 
@@ -130,10 +130,11 @@ fn render_with_data(result: Response, scroll: u16, frame: &mut Frame, area: Rect
 
     // Лэйаут для самого контента:
     let content_layout = Layout::vertical([
-        Constraint::Fill(1), // Для метаданных
-        Constraint::Fill(2), // Для заголовков
+        Constraint::Length(1), // Для метаданных
+        Constraint::Fill(1), // Для заголовков
+        Constraint::Length(1), // Для текста "Body:"
         Constraint::Fill(4), // Для тела запроса
-        Constraint::Fill(1),
+        Constraint::Length(1),
     ]).spacing(1).split(tab_lauout[1]);
 
    // Сами элементы:
@@ -157,12 +158,15 @@ fn render_with_data(result: Response, scroll: u16, frame: &mut Frame, area: Rect
        Span::styled("Headers", label_style),
        Span::raw(format!(": {}", result.headers)),
    ]);
+
+   let body_text = Paragraph::new("Body:").style(ACCENT_COLOR).bold();
    
     let body_el = Paragraph::new(result.body).scroll((scroll, 0));
 
     frame.render_widget(metadata_el, content_layout[0]);
     frame.render_widget(headers_el, content_layout[1]);
-    frame.render_widget(body_el, content_layout[2]);
+    frame.render_widget(body_text, content_layout[2]);
+    frame.render_widget(body_el, content_layout[3]);
 }
 
 fn render_with_error(error: Response, frame: &mut Frame, area: Rect) {

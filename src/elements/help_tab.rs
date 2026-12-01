@@ -22,9 +22,10 @@ impl<'a> TabContent for HelpModel {
         
             let rows = [
                 Row::new(vec!["ALT + {1, 2 ,3}", "Changing the tab"]),
-                Row::new(vec!["TAB", "On the Request tab, this works as a change in focus between elements."]),
-                Row::new(vec!["CTRL + S", "When the URL input field is focused and this combination is pressed, a request is sent."]),
+                Row::new(vec!["TAB", "On the Request tab, this works as a change in focus between elements"]),
+                Row::new(vec!["CTRL + S", "Send a request with the current data (works only when the “Request” tab is enabled)"]),
                 Row::new(vec!["I", "Launching enter mode when focused on the input field."]),
+                Row::new(vec!["Up/Down arrows", "Scrolling data up/down (can be used on the “Response” tab to view the Body)"]),
             ];
             let table = Table::new(rows, table_width)
                 .column_spacing(1)
