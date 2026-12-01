@@ -1,6 +1,6 @@
 use crossterm::{event::KeyEvent};
-use ratatui::{Frame, layout::{Constraint, Layout, Rect}, style::Style, widgets::{Block, Borders, Paragraph, Row, Table}};
-use crate::{AppEvent, AppTasks, elements::{self, response_tab::ResponseModel}};
+use ratatui::{Frame, layout::Rect};
+use crate::{AppEvent, elements::{self, response_tab::ResponseModel}};
 
 // Модель с табами
 pub struct TabsModel<'a> {

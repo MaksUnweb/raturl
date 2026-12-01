@@ -1,4 +1,5 @@
 
+use crate::elements::colors::{ACCENT_COLOR, BORDER_BASE_COLOR};
 use crate::elements::response_tab::{Metadata, Response};
 use crate::service;
 use crate::service::request::Request;
@@ -7,12 +8,12 @@ use crossterm::event::{
     KeyCode::{self},
     KeyEvent, KeyModifiers,
 };
-use ratatui::style::{Modifier, Styled};
+use ratatui::style::Modifier;
 use ratatui::{
     Frame,
     layout::{Constraint, Layout, Rect},
     style::{Color, Style},
-    widgets::{Block, Paragraph, Widget},
+    widgets::{Block, Paragraph},
 };
 use ratatui_textarea::TextArea;
 use reqwest::Client;
@@ -95,7 +96,7 @@ impl TabContent for RequestModel {
         // Функция для отображения фокуса:
         let get_style = |target: TabFocus| -> Style {
             if self.focus == target {
-                Style::default().fg(Color::Blue).add_modifier(Modifier::BOLD)
+                Style::default().fg(BORDER_BASE_COLOR).add_modifier(Modifier::BOLD)
             }else {
                Style::default().fg(Color::DarkGray) 
             }
@@ -166,7 +167,12 @@ impl RequestModel {
         if key.code == KeyCode::Char(' ') {
             self.method = self.method.next();
         }
+
+        if key.code == KeyCode::Char('s') && key.modifiers.contains(KeyModifiers::CONTROL) { 
+            self.handle_request();
+        }
     } 
+
     
     // Обработка ввода URL:
     fn handle_url_input(&mut self, key: KeyEvent) {
@@ -175,84 +181,8 @@ impl RequestModel {
                 self.url_input.entered = !self.url_input.entered;
             }
     
-            
             KeyCode::Char('s') if key.modifiers.contains(KeyModifiers::CONTROL)=> {
-                if !self.url_input.entered {
-                    return;
-                }
-                let handle = Handle::current();
-                let tx_clone = self.tx.clone();
-    
-                // Замыкание для отправки ошибки:
-                let report_error = |message: String|{
-                    let response = Response {
-                        Metadata: Metadata {
-                            code: 400, 
-                            duration: std::time::Duration::ZERO,
-                            size: 0
-                        },
-                        body: message,
-                        headers: String::new()
-                    };
-
-                    let _ = tx_clone.send(AppEvent::Error(AppTasks::UrlRequest, response));
-                    return;
-                };
-
-                
-                // Получаем данные:
-                let headers: HeaderMap = match Request::header_convert(self.headers_input.get_text()) {
-                    Ok(Some(headers)) => {
-                        headers
-                    }
-                    Ok(None) => {
-                        HeaderMap::new()
-                    }
-                    Err(e) => {
-                        report_error(format!("Invalid JSON headers: {:?}", e));
-                        return;
-                    }
-                };
-                
-                let url = self.url_input.textarea.lines()[0].clone();
-                // Получаем тело запроса и конвертируем его в JSON:
-                let body: Value = match Request::body_convert(self.body_input.get_text()) {
-                    Ok(Some(val)) => {
-                        val
-                    }
-                    Ok(None) => {
-                     serde_json::Value::Null 
-                    }
-                    Err(e)  => {
-                        report_error(format!("Invalid JSON body: {:?}", e));
-                        return;
-                    }
-                };
-                
-                let client = self.client.clone();
-                let method = self.method.clone();
-                
-                handle.spawn(async move {
-                    // Отправляем состояние загрузки:
-                    let _ = tx_clone.send(AppEvent::Loading(AppTasks::UrlRequest));
-    
-                    match service::request::Request::make_request(url, headers,body, method, client).await {
-                        Ok(result) => {
-                            let _ = tx_clone.send(AppEvent::Result(AppTasks::UrlRequest, result));
-                        }
-                        Err(e) => {
-                            let error_text = format!("{:?}", e);
-                           let response = Response {
-                               Metadata: Metadata { code: 500, duration: std::time::Duration::ZERO, size: error_text.len() },
-                               body: error_text.clone(),
-                               headers: String::from(""),
-                           };
-                            
-                            let _ = tx_clone.send(AppEvent::Error(AppTasks::UrlRequest, response));
-                        }
-                    }
-                    
-                });
+                self.handle_request();
             }
             _ if self.url_input.entered => {
                 self.url_input.textarea.input(key);
@@ -269,7 +199,7 @@ impl RequestModel {
             }
             
             KeyCode::Char('s') if key.modifiers.contains(KeyModifiers::CONTROL)=> { 
-                
+                self.handle_request();
             }
             
             _ if self.headers_input.entered => {
@@ -287,7 +217,7 @@ impl RequestModel {
             }
             
             KeyCode::Char('s') if key.modifiers.contains(KeyModifiers::CONTROL)=> { 
-                
+                self.handle_request();
             }
             
             _ if self.body_input.entered => {
@@ -296,13 +226,92 @@ impl RequestModel {
             _ => {}
                 }
     }
+
+    // Функция для отправки запроса:
+    fn handle_request(&mut self) {
+        let handle = Handle::current();
+        let tx_clone = self.tx.clone();
+
+        // Замыкание для отправки ошибки:
+        let report_error = |message: String|{
+            let response = Response {
+                Metadata: Metadata {
+                    code: 400, 
+                    duration: std::time::Duration::ZERO,
+                    size: 0
+                },
+                body: message,
+                headers: String::new()
+            };
+
+            let _ = tx_clone.send(AppEvent::Error(AppTasks::UrlRequest, response));
+            return;
+        };
+
+        
+        // Получаем данные:
+        let headers: HeaderMap = match Request::header_convert(self.headers_input.get_text()) {
+            Ok(Some(headers)) => {
+                headers
+            }
+            Ok(None) => {
+                HeaderMap::new()
+            }
+            Err(e) => {
+                report_error(format!("Invalid JSON headers: {:?}", e));
+                return;
+            }
+        };
+        
+        let url = self.url_input.textarea.lines()[0].clone();
+        // Получаем тело запроса и конвертируем его в JSON:
+        let body: Value = match Request::body_convert(self.body_input.get_text()) {
+            Ok(Some(val)) => {
+                val
+            }
+            Ok(None) => {
+             serde_json::Value::Null 
+            }
+            Err(e)  => {
+                report_error(format!("Invalid JSON body: {:?}", e));
+                return;
+            }
+        };
+        
+        let client = self.client.clone();
+        let method = self.method.clone();
+        
+        handle.spawn(async move {
+            // Отправляем состояние загрузки:
+            let _ = tx_clone.send(AppEvent::Loading(AppTasks::UrlRequest));
+
+            match service::request::Request::make_request(url, headers,body, method, client).await {
+                Ok(result) => {
+                    let _ = tx_clone.send(AppEvent::Result(AppTasks::UrlRequest, result));
+                }
+                Err(e) => {
+                    let error_text = format!("{:?}", e);
+                   let response = Response {
+                       Metadata: Metadata { code: 500, duration: std::time::Duration::ZERO, size: error_text.len() },
+                       body: error_text.clone(),
+                       headers: String::from(""),
+                   };
+                    
+                    let _ = tx_clone.send(AppEvent::Error(AppTasks::UrlRequest, response));
+                }
+            }
+            
+        });
+    }
+
+    
 }
 
 fn render_method<'a>(frame: &mut Frame,layout: Rect, get_style: impl Fn(TabFocus) -> Style, methods: Methods) {
     // Функция для проверки состояния фокуса на каком-либо методе:
     let method_focus = |target: Methods| -> Style {
         if methods == target {
-            Style::default().fg(Color::Blue).add_modifier(Modifier::BOLD)
+            Style::default().fg(ACCENT_COLOR).add_modifier(Modifier::BOLD)
         }else {
              Style::default().fg(Color::DarkGray) 
         }
@@ -470,5 +479,4 @@ mod tests {
       model.handler_headers_input(key); 
       assert_eq!(model.headers_input.entered, true);
     }
-
 }

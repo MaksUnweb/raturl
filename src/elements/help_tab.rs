@@ -1,5 +1,5 @@
-use ratatui::{Frame, layout::{Constraint, Layout, Rect}, style::Style, widgets::{Block, Row, Table}};
-use crate::elements::tabs::TabContent;
+use ratatui::{Frame, layout::{Constraint, Layout, Rect}, style::{Color, Style}, widgets::{Block, Row, Table}};
+use crate::elements::{colors::BORDER_BASE_COLOR, tabs::TabContent};
 
 
 // Модель для таба Help:
@@ -28,12 +28,12 @@ impl<'a> TabContent for HelpModel {
             ];
             let table = Table::new(rows, table_width)
                 .column_spacing(1)
-                .style(Style::new().blue())
+                .style(Style::new().fg(Color::White).bold())
                 .header(Row::new(vec!["Hotkey", "Option"])
                     .style(Style::new().bold())
                     .bottom_margin(1),
                 )
-                .block(Block::bordered().title("Help")) 
+                .block(Block::bordered().title("").border_style(BORDER_BASE_COLOR)) 
                 .row_highlight_style(Style::new().reversed())
                 .column_highlight_style(Style::new().red()) 
                 .cell_highlight_style(Style::new().blue()) 

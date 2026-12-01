@@ -2,9 +2,8 @@
 
 use reqwest::{Client, header::{HeaderMap, HeaderName, HeaderValue}};
 use anyhow::{Result};
-use serde_json::Value;
 use crate::elements::{request_tab::Methods, response_tab::{Metadata, Response}};
-use std::{collections::HashMap, fmt::Write, str::FromStr, time::Instant};
+use std::{collections::HashMap, fmt::Write, time::Instant};
 pub struct Request;
 
 impl Request {
@@ -192,7 +191,7 @@ impl Request {
         Ok(response)
     }
 
-    pub async fn delete_request(url: String, headers: HeaderMap, body: serde_json::Value, client: Client)
+    pub async fn delete_request(url: String, headers: HeaderMap, _body: serde_json::Value, client: Client)
    -> Result<Response> {
         
        let mut req = client.delete(url);

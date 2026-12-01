@@ -4,7 +4,7 @@ use std::time::Duration;
 use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use ratatui::{DefaultTerminal, Frame, layout::{Constraint, Layout}, style::Style, widgets::{Block, Tabs}};
 
-use crate::elements::{response_tab::Response, tabs::TabsModel};
+use crate::elements::{colors::{ACCENT_COLOR, BORDER_BASE_COLOR}, response_tab::Response, tabs::TabsModel};
 mod elements;
 mod service;
 
@@ -78,15 +78,6 @@ fn app(terminal: &mut DefaultTerminal, model: &mut MainModel, rx: &mut tokio::sy
                    break; 
                 }
     
-                // if key.modifiers.contains(KeyModifiers::ALT) {
-                //     match key.code {
-                //         KeyCode::Char('1') => {model.tabs.current = 0; continue;} // Таб Help 
-                //         KeyCode::Char('2') => {model.tabs.current = 1; continue;} // Таб Request
-                //         KeyCode::Char('3') => {model.tabs.current = 2; continue;} // Таб Response
-                //         _ => {}
-                //     }
-                // }
-
                 // Обрабатываю события переключения табов:
                 if handle_global_key(model, key) {
                     continue;
@@ -118,12 +109,12 @@ fn handle_global_key(model: &mut MainModel, key: KeyEvent) -> bool {
 fn render(frame: &mut Frame, model: &MainModel) {
 
     // Создаём элемент табов:
-    let tabsModel = &model.tabs;
-    let tabsEl = Tabs::new(tabsModel.tabs.iter().map(|tab| tab.name))
-        .block(Block::bordered())
+    let tabs_model = &model.tabs;
+    let tabs_el = Tabs::new(tabs_model.tabs.iter().map(|tab| tab.name))
+        .block(Block::bordered().border_style(BORDER_BASE_COLOR))
         .style(Style::default().white())
-        .highlight_style(Style::default().yellow())
-        .select(tabsModel.current)
+        .highlight_style(ACCENT_COLOR)
+        .select(tabs_model.current)
         .padding(" ", " ");
     
     let layout = Layout::vertical([
@@ -136,8 +127,8 @@ fn render(frame: &mut Frame, model: &MainModel) {
 
     // let widget = Paragraph::new("Some text...");
     
-    frame.render_widget(tabsEl, areas[0]);
-    let _ = tabsModel.tabs_models[tabsModel.current].render(frame, areas[1]);
+    frame.render_widget(tabs_el, areas[0]);
+    let _ = tabs_model.tabs_models[tabs_model.current].render(frame, areas[1]);
     
 }
 
@@ -145,6 +136,7 @@ fn render(frame: &mut Frame, model: &MainModel) {
 mod tests {
     use super::*; 
 
+    #[allow(unused)]
     fn create_test_model() -> MainModel<'static> {
         let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
         

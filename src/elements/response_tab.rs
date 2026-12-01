@@ -1,8 +1,6 @@
 use crossterm::event::{KeyCode, KeyEvent};
 use ratatui::{Frame, layout::{Constraint, Layout, Rect}, style::{Color, Style}, text::{Line, Span}, widgets::Paragraph};
-use serde_json::{Value, json};
-
-use crate::{AppEvent::{self, Loading}, AppTasks, elements::tabs::TabContent};
+use crate::{AppEvent::self, AppTasks, elements::tabs::TabContent};
 
 
 
@@ -21,6 +19,7 @@ pub struct ResponseModel {
 // 3) Заголовки и Cookie 
 // 4) Поля исходного запроса (Метод, URL, headers & body)
 #[derive(Clone)]
+#[allow(unused, warnings)]
 pub struct  Response {
    pub Metadata: Metadata,
    pub body: String, 
@@ -153,12 +152,17 @@ fn render_with_data(result: Response, scroll: u16, frame: &mut Frame, area: Rect
    let metadata_el = Paragraph::new(metadata);
 
    
-   let headers_el = Paragraph::new(format!("Headers: {}", result.headers));
-    let body = Paragraph::new(result.body).scroll((scroll, 0));
+   // let headers_el = Paragraph::new(format!("Headers: {}", result.headers));
+   let headers_el = Line::from(vec![
+       Span::styled("Headers", label_style),
+       Span::raw(format!(": {}", result.headers)),
+   ]);
+   
+    let body_el = Paragraph::new(result.body).scroll((scroll, 0));
 
     frame.render_widget(metadata_el, content_layout[0]);
     frame.render_widget(headers_el, content_layout[1]);
-    frame.render_widget(body, content_layout[2]);
+    frame.render_widget(body_el, content_layout[2]);
 }
 
 fn render_with_error(error: Response, frame: &mut Frame, area: Rect) {
